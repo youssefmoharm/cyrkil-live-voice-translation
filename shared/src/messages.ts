@@ -1,0 +1,110 @@
+import { z } from 'zod';
+import { FormalitySchema, GenderSchema, LanguageSchema } from './languages.ts';
+
+// Localised strings that the server and client both need (consent prompt,
+// "please repeat", and the automatic-translation note).
+export * from './strings.ts';
+
+export const ParticipantSchema = z.object({
+  language: LanguageSchema,
+  gender: GenderSchema,
+  formality: FormalitySchema,
+});
+export type Participant = z.infer<typeof ParticipantSchema>;
+
+const RoomIdSchema = z
+  .string()
+  .min(4)
+  .max(64)
+  .regex(/^[a-zA-Z0-9_-]+$/);
+
+const SdpSchema = z.string().max(100_000);
+
+const IceCandidateSchema = z.object({
+  candidate: z.string(),
+  sdpMid: z.string().nullable(),
+  sdpMLineIndex: z.number().int().nullable(),
+});
+
+// ---------------------------------------------------------------------------
+// Client -> server
+// ---------------------------------------------------------------------------
+
+export const ClientMessageSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('join'),
+    roomId: RoomIdSchema,
+    // Random per browser tab; lets a phone that lost its connection rejoin the
+    // same seat (keeping its consent) instead of being treated as a stranger.
+    clientId: z.string().min(8).max(64),
+    participant: ParticipantSchema,
+  }),
+  z.object({ type: z.literal('offer'), sdp: SdpSchema }),
+  z.object({ type: z.literal('answer'), sdp: SdpSchema }),
+  z.object({ type: z.literal('ice-candidate'), candidate: IceCandidateSchema }),
+  z.object({ type: z.literal('consent'), accepted: z.boolean() }),
+  z.object({
+    // One finished utterance, recognised on the speaker's phone.
+    type: z.literal('utterance'),
+    id: z.string().min(1).max(64),
+    text: z.string().min(1).max(2000),
+    // ASR confidence 0..1, or null when typed (no ASR involved).
+    confidence: z.number().min(0).max(1).nullable(),
+    // End of speech per the recogniser's VAD, in server-clock ms (see clock sync).
+    speechEndedAt: z.number(),
+    // When the final recognition result arrived on the phone, server-clock ms.
+    recognizedAt: z.number(),
+  }),
+  z.object({
+    // Sent by the listener when translated audio actually starts playing.
+    type: z.literal('playback-started'),
+    id: z.string().min(1).max(64),
+    at: z.number(),
+  }),
+  z.object({ type: z.literal('ping'), clientTime: z.number() }),
+  z.object({ type: z.literal('leave') }),
+]);
+export type ClientMessage = z.infer<typeof ClientMessageSchema>;
+
+// ---------------------------------------------------------------------------
+// Server -> client
+// ---------------------------------------------------------------------------
+
+export type ReviewWarningKind = 'number-mismatch' | 'name-mismatch' | 'low-confidence';
+
+export interface ReviewWarning {
+  kind: ReviewWarningKind;
+  detail: string;
+}
+
+export interface TranslationPayload {
+  id: string;
+  original: string;
+  translation: string;
+  sourceLanguage: z.infer<typeof LanguageSchema>;
+  targetLanguage: z.infer<typeof LanguageSchema>;
+  /** Medical, legal or financial content: show the automatic-translation note. */
+  sensitive: boolean;
+  /** Non-empty when the reviewer held playback until the listener confirms. */
+  warnings: ReviewWarning[];
+}
+
+export type ServerMessage =
+  | { type: 'joined'; roomId: string; peer: Participant | null }
+  | { type: 'room-full' }
+  | { type: 'peer-joined'; peer: Participant }
+  | { type: 'peer-left'; reason: 'left' | 'refused' | 'disconnected' }
+  | { type: 'peer-consent'; accepted: boolean }
+  | { type: 'offer'; sdp: string }
+  | { type: 'answer'; sdp: string }
+  | { type: 'ice-candidate'; candidate: z.infer<typeof IceCandidateSchema> }
+  // To the speaker: what they said and how it was translated (no audio).
+  | { type: 'own-translation'; payload: TranslationPayload }
+  // To the listener: the translation, with synthesized audio (base64 MP3).
+  | { type: 'peer-translation'; payload: TranslationPayload; audio: string | null }
+  // To the speaker, in their own language, when ASR confidence was too low.
+  | { type: 'please-repeat'; id: string; text: string; audio: string | null }
+  // Spoken AI-translation disclosure, in the receiver's language.
+  | { type: 'disclosure'; text: string; audio: string | null }
+  | { type: 'pong'; clientTime: number; serverTime: number }
+  | { type: 'error'; message: string };
