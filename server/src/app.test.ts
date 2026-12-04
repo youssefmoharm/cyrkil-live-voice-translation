@@ -183,3 +183,34 @@ test('a third person cannot join a full room', async () => {
   await c.next('room-full');
   c.ws.close();
 });
+
+test('gives the translator the recent conversation as context', async () => {
+  const seen: (string | undefined)[][] = [];
+  const recording: Translator = {
+    async translate(req) {
+      seen.push((req.context ?? []).map((t) => `${t.bySpeaker ? 'me' : 'them'}:${t.original}`));
+      return { translation: `T(${req.text})`, names: [], sensitive: false };
+    },
+  };
+  const { a, b } = await startRoom(recording);
+  const t = Date.now();
+  a.send({
+    type: 'utterance',
+    id: 'c1',
+    text: 'hello',
+    confidence: 0.9,
+    speechEndedAt: t,
+    recognizedAt: t,
+  });
+  await b.next('peer-translation');
+  b.send({
+    type: 'utterance',
+    id: 'c2',
+    text: 'hi',
+    confidence: 0.9,
+    speechEndedAt: t,
+    recognizedAt: t,
+  });
+  await a.next('peer-translation');
+  expect(seen).toEqual([[], ['them:hello']]);
+});

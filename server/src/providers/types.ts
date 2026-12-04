@@ -2,12 +2,23 @@ import type { Formality, Gender, Language } from '@cyrkil/shared';
 
 export interface TranslationRequest {
   text: string;
+  /** Other speech-recognition guesses for the same audio, best first. */
+  alternatives?: string[];
   source: Language;
   target: Language;
   speakerGender: Gender;
   listenerGender: Gender;
   /** French register to use when the target is French. */
   formality: Formality;
+  /** The last few sentences of this call, oldest first, for context only. */
+  context?: ContextTurn[];
+}
+
+export interface ContextTurn {
+  /** True if said by the person speaking now, false if by the other person. */
+  bySpeaker: boolean;
+  original: string;
+  translation: string;
 }
 
 export interface TranslationResult {

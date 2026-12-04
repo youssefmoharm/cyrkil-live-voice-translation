@@ -8,7 +8,7 @@ import {
 import type { SpeechSynthesizer, Translator } from '../providers/types.ts';
 import type { LatencyLog, LatencySample } from './metrics.ts';
 import { review } from './reviewer.ts';
-import type { Member } from './room.ts';
+import type { Member, Room } from './room.ts';
 
 type Utterance = Extract<ClientMessage, { type: 'utterance' }>;
 
@@ -57,9 +57,9 @@ export class TranslationPipeline {
    * starts at once, but delivery waits for the speaker's earlier utterances,
    * so the listener always hears them in the order they were spoken.
    */
-  handle(speaker: Member, listener: Member, msg: Utterance): Promise<void> {
+  handle(speaker: Member, listener: Member, msg: Utterance, room?: Room): Promise<void> {
     const receivedAt = this.now();
-    const work = this.process(speaker, listener, msg, receivedAt);
+    const work = this.process(speaker, listener, msg, receivedAt, room);
     const delivered = speaker.deliveryChain.then(async () => {
       const deliver = await work;
       deliver();
@@ -84,6 +84,7 @@ export class TranslationPipeline {
     listener: Member,
     msg: Utterance,
     receivedAt: number,
+    room?: Room,
   ): Promise<() => void> {
     const source = speaker.participant.language;
     const target = listener.participant.language;
@@ -108,6 +109,7 @@ export class TranslationPipeline {
       result = await this.deps.translator.translate(
         {
           text: msg.text,
+          alternatives: msg.alternatives,
           source,
           target,
           speakerGender: speaker.participant.gender,
@@ -116,6 +118,11 @@ export class TranslationPipeline {
             listener.participant.language === 'fr-FR'
               ? listener.participant.formality
               : speaker.participant.formality,
+          context: room?.history.map((t) => ({
+            bySpeaker: t.speakerId === speaker.clientId,
+            original: t.original,
+            translation: t.translation,
+          })),
         },
         AbortSignal.timeout(TRANSLATE_TIMEOUT_MS),
       );
@@ -128,6 +135,12 @@ export class TranslationPipeline {
       return () => speaker.conn?.send({ type: 'please-repeat', id: msg.id, text, audio: null });
     }
     const t1 = this.now();
+
+    room?.remember({
+      speakerId: speaker.clientId,
+      original: msg.text,
+      translation: result.translation,
+    });
 
     // 3. Internal reviewer.
     const outcome = review({ original: msg.text, confidence: msg.confidence, result });

@@ -48,6 +48,9 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('utterance'),
     id: z.string().min(1).max(64),
     text: z.string().min(1).max(2000),
+    // The recogniser's other guesses (n-best), so the translator can fix
+    // recognition errors. Empty for typed text.
+    alternatives: z.array(z.string().max(2000)).max(4).default([]),
     // ASR confidence 0..1, or null when typed (no ASR involved).
     confidence: z.number().min(0).max(1).nullable(),
     // End of speech per the recogniser's VAD, in server-clock ms (see clock sync).

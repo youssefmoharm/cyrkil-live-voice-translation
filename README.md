@@ -279,7 +279,7 @@ Technology selection will prioritize Egyptian Arabic support, latency, integrati
 | Video Communication | WebRTC peer-to-peer | Media goes phone to phone, independent of the AI path |
 | NAT Traversal | Google STUN, Metered TURN (optional) | TURN is needed on many mobile-data networks; the key stays on the server |
 | Speech Recognition | Azure Speech SDK, **in the browser** (`ar-EG`, `en-US`, `fr-FR`) | Has an Egyptian Arabic model, built-in end-of-speech detection (VAD), confidence scores, and streams from the phone directly, which saves a hop. The browser only gets a 10-minute token |
-| Translation | Google Gemini (`gemini-3.5-flash-lite` by default, `GEMINI_MODEL` to change) | An LLM is needed for Egyptian idioms, code-switching, gender and *tu/vous*; Flash-Lite is the fastest current model. Returns JSON with the names it kept and a sensitive-content flag |
+| Translation | Google Gemini (`gemini-3.6-flash` with minimal thinking by default, `GEMINI_MODEL` to change) | An LLM is needed for Egyptian idioms, code-switching, gender and *tu/vous*; Flash with minimal thinking was chosen over Flash-Lite for accuracy. Each sentence is sent with the last 6 sentences of the call (context) and the recogniser's other guesses, so misheard or cut-off words can be corrected. Returns JSON with the names it kept and a sensitive-content flag |
 | Internal Reviewer | Rules in code (`server/src/pipeline/reviewer.ts`) | Numbers are checked deterministically, including spoken Egyptian numbers (*miteen w khamseen* = 250) |
 | Voice Generation | Azure neural TTS (`ar-EG-Salma/Shakir`, `en-US-Ava/Andrew`, `fr-FR-Denise/Henri`) | Natural Egyptian Arabic voices; the voice matches the speaker's gender |
 | Version Control | Git, GitHub | |
@@ -291,7 +291,7 @@ Without keys the server runs in **mock mode**: translation is faked (`[fr-FR] or
 ### How an utterance flows
 
 1. The phone's mic stream (with echo cancellation) feeds WebRTC **and** the Azure recogniser.
-2. Azure detects the end of the sentence (500 ms of silence) and returns the final text and a confidence score.
+2. Azure detects the end of the sentence (700 ms of silence, `SPEECH_SILENCE_MS`) and returns the final text, its other guesses and a confidence score. Phrase lists help with mixed-in English/French words, Egyptian places and names.
 3. The phone sends `{text, confidence, speechEndedAt}` to the server over the WebSocket.
 4. Confidence below `MIN_ASR_CONFIDENCE` (0.45): the server answers "please repeat" in the speaker's language and translates nothing.
 5. Gemini translates; the reviewer checks numbers and names; Azure TTS synthesizes the translation.
@@ -524,6 +524,8 @@ Open http://localhost:5173 in two browser windows: start a call in one, open the
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Translation |
 | `METERED_DOMAIN`, `METERED_API_KEY` | TURN relay for mobile data |
 | `MIN_ASR_CONFIDENCE` | "Please repeat" threshold (default 0.45) |
+| `SPEECH_SILENCE_MS` | Pause that ends a sentence (default 700; lower is faster, higher cuts fewer sentences) |
+| `GEMINI_THINKING` | Gemini thinking level (default `minimal`) |
 | `MOCK_AI=1` | Force mock mode even with keys |
 
 **Production / phones:** browsers only allow the camera and microphone over HTTPS, so phones need an `https://` link.

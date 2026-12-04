@@ -17,7 +17,11 @@ if (!config.geminiApiKey) {
   console.error('GEMINI_API_KEY is not set (put it in .env).');
   process.exit(1);
 }
-const translator = new GeminiTranslator(config.geminiApiKey, config.geminiModel);
+const translator = new GeminiTranslator(
+  config.geminiApiKey,
+  config.geminiModel,
+  config.geminiThinking,
+);
 
 const seen = new Set<string>();
 const rows: string[] = [
