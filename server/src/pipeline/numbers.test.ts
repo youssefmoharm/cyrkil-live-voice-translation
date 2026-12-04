@@ -14,6 +14,14 @@ describe('extractNumbers', () => {
     ['خمسة آلاف', ['5000']],
     ['الف وخمسمية', ['1500']],
     ['إزيك يا باشا، عامل إيه؟', []],
+    ['two hundred and fifty euros', ['250']],
+    ["It's twenty bucks", ['20']],
+    ['quatre-vingt-dix euros', ['90']],
+    ['vingt et un', ['21']],
+    ['moi et une amie', []],
+    ['one more time, une fois', []],
+    ['الساعة اتنين ونص', ['2', '30']],
+    ['دي بعشرين دولار', ['20']],
   ])('%s', (text, expected) => {
     expect(extractNumbers(text)).toEqual(expected);
   });

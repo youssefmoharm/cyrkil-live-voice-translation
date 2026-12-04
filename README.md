@@ -541,6 +541,8 @@ Deploy that to any Node host with HTTPS (or run it locally behind a tunnel such 
 
 **Tests:** `npm test` (unit and WebSocket tests for the reviewer, number parsing, ordering, consent and latency logging), `npm run typecheck`, `npm run lint`.
 
+**Assignment test sentences:** every sentence from the assignment PDF is in `server/src/pipeline/assignment-sentences.ts`. `npm test` checks that the reviewer plays a correct translation of each and holds a wrong number or name. With `GEMINI_API_KEY` set, `npm run check:sentences -- docs/testing/test-sentence-results.md` sends each sentence through the real translator in every required direction and writes the results table (translation, reviewer verdict, time).
+
 **Latency report:** `GET /api/metrics` returns, per direction, the number of samples, mean, median and P90 of end-to-end latency, plus per-stage timings. It holds timings only, never call content. The two phones' clocks are aligned to the server's with a ping exchange, so "end of speech on phone A" and "audio starts on phone B" can be compared.
 
 ---
