@@ -11,7 +11,7 @@
 </p>
 
 > [!IMPORTANT]
-> This repository is in **initial development**. Everything below describes the requirements and the **proposed** design. No feature described here is implemented yet, and no performance or translation-quality results have been measured. Sections will be updated as implementation progresses.
+> This repository is in **active development**. The core call and translation pipeline is implemented (see [Project Status](#16-project-status)). It has been tested end to end with fake AI providers in two browsers, **not yet on two phones with real keys**, and no latency or translation-quality results have been measured yet.
 
 ---
 
@@ -272,22 +272,37 @@ flowchart TD
 
 Technology selection will prioritize Egyptian Arabic support, latency, integration complexity and delivery time.
 
-| Layer | Candidate Technologies | Status |
+| Layer | Choice | Why |
 |---|---|---|
-| Frontend | React, TypeScript | Planned |
-| Styling | Tailwind CSS | Planned |
-| Backend | Node.js | Planned |
-| API Communication | REST, WebSocket | Planned |
-| Video Communication | WebRTC | Planned |
-| NAT Traversal | STUN / TURN | Planned |
-| Speech Recognition | Multilingual ASR provider | Under evaluation |
-| Translation | AI-powered translation API or LLM | Under evaluation |
-| Voice Generation | Multilingual TTS provider | Under evaluation |
-| Version Control | Git, GitHub | In use |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS | One mobile web app for iOS Safari and Android Chrome |
+| Backend | Node.js 22, Fastify, WebSocket | Signaling and the translation pipeline on one small server |
+| Video Communication | WebRTC peer-to-peer | Media goes phone to phone, independent of the AI path |
+| NAT Traversal | Google STUN, Metered TURN (optional) | TURN is needed on many mobile-data networks; the key stays on the server |
+| Speech Recognition | Azure Speech SDK, **in the browser** (`ar-EG`, `en-US`, `fr-FR`) | Has an Egyptian Arabic model, built-in end-of-speech detection (VAD), confidence scores, and streams from the phone directly, which saves a hop. The browser only gets a 10-minute token |
+| Translation | Google Gemini (`gemini-3.5-flash-lite` by default, `GEMINI_MODEL` to change) | An LLM is needed for Egyptian idioms, code-switching, gender and *tu/vous*; Flash-Lite is the fastest current model. Returns JSON with the names it kept and a sensitive-content flag |
+| Internal Reviewer | Rules in code (`server/src/pipeline/reviewer.ts`) | Numbers are checked deterministically, including spoken Egyptian numbers (*miteen w khamseen* = 250) |
+| Voice Generation | Azure neural TTS (`ar-EG-Salma/Shakir`, `en-US-Ava/Andrew`, `fr-FR-Denise/Henri`) | Natural Egyptian Arabic voices; the voice matches the speaker's gender |
+| Version Control | Git, GitHub | |
 
 **Why a mobile web app:** one link opens the prototype on any phone, nothing needs to be installed, and Android and iOS are covered by a single codebase.
 
-The final choice of each model or service, and the reason for choosing it, will be documented here as implementation progresses.
+Without keys the server runs in **mock mode**: translation is faked (`[fr-FR] original text`), there is no audio, and you type instead of speaking. Everything else (call, captions, reviewer, consent, latency log) works, so the app can be developed and demonstrated offline.
+
+### How an utterance flows
+
+1. The phone's mic stream (with echo cancellation) feeds WebRTC **and** the Azure recogniser.
+2. Azure detects the end of the sentence (500 ms of silence) and returns the final text and a confidence score.
+3. The phone sends `{text, confidence, speechEndedAt}` to the server over the WebSocket.
+4. Confidence below `MIN_ASR_CONFIDENCE` (0.45): the server answers "please repeat" in the speaker's language and translates nothing.
+5. Gemini translates; the reviewer checks numbers and names; Azure TTS synthesizes the translation.
+6. The listener's phone plays the audio (ducking the original voice) and shows both texts. If the reviewer found a mismatch, playback is held and the listener sees a warning with **Play anyway**.
+
+### Turn-taking policy
+
+- Translations are queued per phone and **never overlap**; they play in the order they were spoken, even if a later one was translated faster.
+- While a translation is playing on a phone, speech picked up by that phone's mic is **not translated** (it is most likely the speaker's own echo). The caption shows it greyed out as "not sent".
+- To interrupt, tap **Skip to talk**: playback stops at once and the next sentence is translated.
+- If both people speak at once, both sentences are translated; each phone plays the other person's sentence when it arrives.
 
 ---
 
@@ -491,29 +506,62 @@ docs: update installation instructions
 
 ## 15. Installation & Setup
 
-> **Pending.** Installation instructions will be added once the application structure and technology stack are finalized.
+**Prerequisites:** Node.js 22.18 or later.
 
-The guide will cover:
+```bash
+npm install
+cp .env.example .env      # fill in keys; leave empty to run in mock mode
+npm run dev               # server on :3001, client on :5173 (proxies /api and /ws)
+```
 
-- Prerequisites.
-- Environment configuration and API credential setup (`.env.example`).
-- Dependency installation.
-- Running the frontend and backend.
-- Local testing.
-- Deployment over HTTPS and opening the prototype on two phones through a web link.
+Open http://localhost:5173 in two browser windows: start a call in one, open the shared link in the other.
+
+**Keys** (all optional, all server-side, never committed; `.env` is gitignored):
+
+| Variable | Used for |
+|---|---|
+| `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Speech recognition (browser token) and TTS |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Translation |
+| `METERED_DOMAIN`, `METERED_API_KEY` | TURN relay for mobile data |
+| `MIN_ASR_CONFIDENCE` | "Please repeat" threshold (default 0.45) |
+| `MOCK_AI=1` | Force mock mode even with keys |
+
+**Production / phones:** browsers only allow the camera and microphone over HTTPS, so phones need an `https://` link.
+
+```bash
+npm run build             # builds the client into client/dist
+npm start                 # one server on $PORT serving the app, /api and /ws
+```
+
+Deploy that to any Node host with HTTPS (or run it locally behind a tunnel such as `cloudflared tunnel --url http://localhost:3001`), then:
+
+1. Phone A opens the link, picks a language, taps **Start a call**, and shares the link.
+2. Phone B opens the shared link (iOS Safari or Android Chrome), picks a language, taps **Join the call**.
+3. Both hear and see the AI-translation notice in their own language and tap **OK** (or refuse, which ends the call).
+
+**Tests:** `npm test` (unit and WebSocket tests for the reviewer, number parsing, ordering, consent and latency logging), `npm run typecheck`, `npm run lint`.
+
+**Assignment test sentences:** every sentence from the assignment PDF is in `server/src/pipeline/assignment-sentences.ts`. `npm test` checks that the reviewer plays a correct translation of each and holds a wrong number or name. With `GEMINI_API_KEY` set, `npm run check:sentences -- docs/testing/test-sentence-results.md` sends each sentence through the real translator in every required direction and writes the results table (translation, reviewer verdict, time).
+
+**Latency report:** `GET /api/metrics` returns, per direction, the number of samples, mean, median and P90 of end-to-end latency, plus per-stage timings. It holds timings only, never call content. The two phones' clocks are aligned to the server's with a ping exchange, so "end of speech on phone A" and "audio starts on phone B" can be compared.
 
 ---
 
 ## 16. Project Status
 
-**Current status: Initial Development**
+**Current status: core pipeline implemented, not yet tested on phones with real keys**
 
 | Area | Status |
 |---|---|
-| Requirements analysis | In progress |
-| System design | In progress |
-| Implementation | Not started |
-| Testing and measurements | Not started |
+| Video call (WebRTC, share link, reconnection) | Implemented; tested in two desktop browsers |
+| ASR → translation → reviewer → TTS | Implemented; real providers not yet exercised end to end |
+| Captions (original + translation) | Implemented |
+| Ducking, no-overlap queue, echo gating, Skip | Implemented; not yet tested on phones |
+| Internal reviewer (numbers, names, please-repeat, sensitive note) | Implemented with unit tests |
+| AI disclosure and consent | Implemented |
+| "Not for emergency calls" notice | Shown in the lobby and during the call |
+| Latency logging (`/api/metrics`) | Implemented; no real measurements yet |
+| Test-sentence results, latency table, demo video | Not started |
 | Vision document | In progress |
 
 This section will be updated with what is complete, what is not, and where the translation goes wrong.

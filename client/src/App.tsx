@@ -1,24 +1,47 @@
-import { LANGUAGE_LABELS, LanguageSchema } from '@cyrkil/shared';
+import type { Participant } from '@cyrkil/shared';
+import { useState } from 'react';
+import { CallSession } from './call/session.ts';
+import { CallScreen } from './components/CallScreen.tsx';
+import { Lobby } from './components/Lobby.tsx';
+
+function roomFromUrl(): string | null {
+  const room = new URLSearchParams(location.search).get('room');
+  return room && /^[a-zA-Z0-9_-]{4,64}$/.test(room) ? room : null;
+}
+
+function newRoomId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return [...bytes].map((b) => (b % 36).toString(36)).join('');
+}
 
 export function App() {
-  return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
-      <h1 className="text-2xl font-semibold">CYRKIL Live Voice Translation</h1>
+  const [session, setSession] = useState<CallSession | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const invitedRoom = roomFromUrl();
 
-      {/* Placeholder: the selection is not used yet. */}
-      <label className="flex flex-col gap-2">
-        <span className="text-sm text-gray-600">Your language</span>
-        <select
-          defaultValue="ar-EG"
-          className="rounded-lg border border-gray-300 bg-white p-3 text-base"
-        >
-          {LanguageSchema.options.map((code) => (
-            <option key={code} value={code}>
-              {LANGUAGE_LABELS[code]}
-            </option>
-          ))}
-        </select>
-      </label>
-    </main>
-  );
+  async function start(participant: Participant) {
+    setError(null);
+    const roomId = invitedRoom ?? newRoomId();
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        // Echo cancellation keeps translated audio from our own speaker out of
+        // the mic (first defence against re-translating it).
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      });
+    } catch {
+      setError(
+        window.isSecureContext
+          ? 'Camera and microphone access was refused. Allow it in your browser settings and try again.'
+          : 'Camera and microphone need HTTPS. Open this page through its https:// link.',
+      );
+      return;
+    }
+    if (!invitedRoom) history.replaceState(null, '', `?room=${roomId}`);
+    setSession(new CallSession(roomId, participant, stream));
+  }
+
+  if (session) return <CallScreen session={session} />;
+  return <Lobby invited={invitedRoom !== null} error={error} onStart={start} />;
 }

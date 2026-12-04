@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@cyrkil/shared": "*",
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
