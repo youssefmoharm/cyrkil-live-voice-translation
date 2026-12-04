@@ -3,8 +3,9 @@
 //
 // Handles Western digits, Arabic-Indic digits, and spoken Egyptian Arabic
 // number words (e.g. "ميتين وخمسين" -> 250, "صفر واحد صفر" -> "010").
-// English and French number words are not parsed: Azure's recogniser already
-// writes those as digits (inverse text normalisation).
+// Also reads basic English and French number words ("twenty bucks" -> 20),
+// for typed input and in case the recogniser leaves numbers as words. "one",
+// "un" and "une" are skipped: they are far more often pronouns or articles.
 
 const ARABIC_INDIC = /[٠-٩۰-۹]/g;
 
@@ -103,9 +104,69 @@ const HUNDREDS: Record<string, number> = {
 };
 const THOUSANDS: Record<string, number> = { الف: 1000, الفين: 2000, الاف: 1000, مليون: 1_000_000 };
 
+const LATIN: Record<string, number> = {
+  zero: 0,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+  hundred: 100,
+  thousand: 1000,
+  zéro: 0,
+  deux: 2,
+  trois: 3,
+  quatre: 4,
+  cinq: 5,
+  sept: 7,
+  huit: 8,
+  neuf: 9,
+  dix: 10,
+  onze: 11,
+  douze: 12,
+  treize: 13,
+  quatorze: 14,
+  quinze: 15,
+  seize: 16,
+  vingt: 20,
+  vingts: 20,
+  trente: 30,
+  quarante: 40,
+  cinquante: 50,
+  soixante: 60,
+  cent: 100,
+  mille: 1000,
+};
+// "six" is the same word in both languages, already listed once.
+
+// Clock fractions after an hour: "اتنين ونص" = 2:30, "تلاتة وربع" = 3:15.
+const FRACTIONS: Record<string, number> = { نص: 30, نصف: 30, ربع: 15, تلت: 20, ثلث: 20 };
+
 type Tok =
-  | { kind: 'num'; value: number; digits: string; single: boolean }
-  | { kind: 'and' }
+  | { kind: 'num'; value: number; digits: string; single: boolean; latin?: boolean }
+  | { kind: 'and'; latin?: boolean }
+  | { kind: 'frac'; minutes: number }
   | { kind: 'other' };
 
 function wordValue(raw: string): { value: number; single: boolean } | null {
@@ -133,13 +194,49 @@ function tokenize(text: string): Tok[] {
       }
       continue;
     }
+    if (/^[a-zà-ÿ'-]+$/i.test(word)) {
+      // English / French: "twenty-five", "quatre-vingt-dix", "two hundred and fifty".
+      const lower = word.toLowerCase().replace(/quatre-vingts?/g, 'eighty');
+      for (const part of lower.split('-')) {
+        const prev = toks.at(-1);
+        if (part === 'and' || part === 'et') toks.push({ kind: 'and', latin: true });
+        else if (
+          (part === 'un' || part === 'une') &&
+          prev?.kind === 'and' &&
+          prev.latin &&
+          toks.at(-2)?.kind === 'num'
+        )
+          // "vingt et un" = 21; elsewhere "un" is just an article.
+          toks.push({ kind: 'num', value: 1, digits: '1', single: false, latin: true });
+        else if (part in LATIN)
+          toks.push({
+            kind: 'num',
+            value: LATIN[part]!,
+            digits: String(LATIN[part]),
+            single: false,
+            latin: true,
+          });
+        else toks.push({ kind: 'other' });
+      }
+      continue;
+    }
     if (word === 'و') {
       toks.push({ kind: 'and' });
       continue;
     }
-    if (word.startsWith('و') && wordValue(word.slice(1)) && !wordValue(word)) {
-      toks.push({ kind: 'and' });
-      word = word.slice(1);
+    const frac = normalizeArabic(word.startsWith('و') ? word.slice(1) : word);
+    if (frac in FRACTIONS) {
+      if (word.startsWith('و')) toks.push({ kind: 'and' });
+      toks.push({ kind: 'frac', minutes: FRACTIONS[frac]! });
+      continue;
+    }
+    // Glued prefixes: "وخمسين" (and fifty), "بعشرين" (for twenty), "وبميتين".
+    if (!wordValue(word)) {
+      const m = /^(و?)(ب|ل|ف)?(.+)$/.exec(word);
+      if (m && (m[1] || m[2]) && wordValue(m[3]!)) {
+        if (m[1]) toks.push({ kind: 'and' });
+        word = m[3]!;
+      }
     }
     const v = wordValue(word);
     toks.push(
@@ -168,6 +265,32 @@ export function extractNumbers(text: string): string[] {
       i++;
       continue;
     }
+    if (t.latin) {
+      // English/French words: "two hundred and fifty" -> 250, "vingt et un" handled as 20.
+      let total = 0;
+      let current = 0;
+      while (i < toks.length) {
+        const x = toks[i]!;
+        if (
+          x.kind === 'and' &&
+          x.latin &&
+          toks[i + 1]?.kind === 'num' &&
+          (toks[i + 1] as { latin?: boolean }).latin
+        ) {
+          i++;
+          continue;
+        }
+        if (x.kind !== 'num' || !x.latin) break;
+        if (x.value === 100) current = (current || 1) * 100;
+        else if (x.value === 1000) {
+          total += (current || 1) * 1000;
+          current = 0;
+        } else current += x.value;
+        i++;
+      }
+      out.push(String(total + current));
+      continue;
+    }
     // Run of single spoken digits: a digit string (phone number style).
     if (t.single && toks[i + 1]?.kind === 'num' && (toks[i + 1] as { single: boolean }).single) {
       let s = '';
@@ -190,6 +313,11 @@ export function extractNumbers(text: string): string[] {
       i += 2;
     }
     out.push(t.digits.startsWith('0') && total === t.value ? t.digits : String(total));
+    // "اتنين ونص" (half past two): the minutes count as their own number.
+    if (total <= 12 && toks[i]?.kind === 'and' && toks[i + 1]?.kind === 'frac') {
+      out.push(String((toks[i + 1] as { minutes: number }).minutes));
+      i += 2;
+    }
   }
   return out;
 }

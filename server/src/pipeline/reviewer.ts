@@ -4,8 +4,36 @@ import { missingNumbers } from './numbers.ts';
 
 // Words that mark medical, legal or financial content, as a deterministic
 // backstop to the model's own `sensitive` flag.
-const SENSITIVE =
-  /(doctor|hospital|ambulance|medic|pain|surgery|prescription|lawyer|court|contract|police|loan|bank|médecin|hôpital|douleur|avocat|tribunal|contrat|banque|prêt|دكتور|دكتوره|مستشفى|مستشفي|اسعاف|إسعاف|دوا|علاج|عمليه|عملية|محامي|محكمه|محكمة|قضيه|قضية|عقد|بنك|قرض)/i;
+const SENSITIVE_LATIN =
+  /\b(doctors?|hospital|ambulance|medic\w*|medicine|surgery|prescription|pain|lawyer|attorney|court|lawsuit|contract|police|loan|mortgage|bank|médecin|docteur|hôpital|urgences|douleur|ordonnance|avocat|tribunal|contrat|banque|prêt)\b/i;
+const SENSITIVE_ARABIC = [
+  'دكتور',
+  'دكتوره',
+  'مستشفى',
+  'مستشفي',
+  'اسعاف',
+  'إسعاف',
+  'دوا',
+  'دواء',
+  'علاج',
+  'عمليه',
+  'عملية',
+  'محامي',
+  'محكمه',
+  'محكمة',
+  'قضيه',
+  'قضية',
+  'عقد',
+  'بنك',
+  'قرض',
+];
+// Arabic has no \b in JS regexes: match whole words, allowing the common
+// prefixes و (and), ب (with/at), ل (to), ال (the) and combinations.
+const SENSITIVE_ARABIC_RE = new RegExp(
+  `(^|[^\\p{L}])(و|ف)?(ب|ل|لل)?(ال)?(${SENSITIVE_ARABIC.join('|')})(?=$|[^\\p{L}])`,
+  'u',
+);
+const isSensitive = (text: string) => SENSITIVE_LATIN.test(text) || SENSITIVE_ARABIC_RE.test(text);
 
 export interface ReviewInput {
   original: string;
@@ -54,6 +82,6 @@ export function review({ original, result }: ReviewInput): ReviewOutcome {
   return {
     approved: warnings.length === 0,
     warnings,
-    sensitive: result.sensitive || SENSITIVE.test(original) || SENSITIVE.test(result.translation),
+    sensitive: result.sensitive || isSensitive(original) || isSensitive(result.translation),
   };
 }
