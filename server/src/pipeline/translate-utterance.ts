@@ -1,0 +1,201 @@
+import {
+  AI_DISCLOSURE,
+  PLEASE_REPEAT,
+  type ClientMessage,
+  type Language,
+  type TranslationPayload,
+} from '@cyrkil/shared';
+import type { SpeechSynthesizer, Translator } from '../providers/types.ts';
+import type { LatencyLog, LatencySample } from './metrics.ts';
+import { review } from './reviewer.ts';
+import type { Member } from './room.ts';
+
+type Utterance = Extract<ClientMessage, { type: 'utterance' }>;
+
+export interface PipelineDeps {
+  translator: Translator;
+  synthesizer: SpeechSynthesizer;
+  latency: LatencyLog;
+  minAsrConfidence: number;
+  /** Logs timings and ids only, never text. */
+  log: (obj: Record<string, unknown>, msg: string) => void;
+  now?: () => number;
+}
+
+interface PendingPlayback {
+  sample: LatencySample;
+  speechEndedAt: number;
+  sentAt: number;
+  expires: NodeJS.Timeout;
+}
+
+const TRANSLATE_TIMEOUT_MS = 8000;
+
+const toBase64 = (b: Buffer | null) => (b ? b.toString('base64') : null);
+
+export class TranslationPipeline {
+  private readonly deps: PipelineDeps;
+  private readonly now: () => number;
+  // Keyed by utterance id: waiting for the listener to report playback start.
+  private readonly pending = new Map<string, PendingPlayback>();
+
+  constructor(deps: PipelineDeps) {
+    this.deps = deps;
+    this.now = deps.now ?? Date.now;
+  }
+
+  /** Spoken + written AI disclosure, in the member's own language. */
+  async disclose(member: Member): Promise<void> {
+    const { language, gender } = member.participant;
+    const text = AI_DISCLOSURE[language];
+    const audio = await this.safeSynthesize(text, language, gender === 'male' ? 'female' : 'male');
+    member.conn?.send({ type: 'disclosure', text, audio: toBase64(audio) });
+  }
+
+  /**
+   * Runs one utterance through review -> translate -> review -> TTS. Work
+   * starts at once, but delivery waits for the speaker's earlier utterances,
+   * so the listener always hears them in the order they were spoken.
+   */
+  handle(speaker: Member, listener: Member, msg: Utterance): Promise<void> {
+    const receivedAt = this.now();
+    const work = this.process(speaker, listener, msg, receivedAt);
+    const delivered = speaker.deliveryChain.then(async () => {
+      const deliver = await work;
+      deliver();
+    });
+    speaker.deliveryChain = delivered.catch(() => undefined);
+    return delivered;
+  }
+
+  playbackStarted(id: string, at: number): void {
+    const p = this.pending.get(id);
+    if (!p) return;
+    clearTimeout(p.expires);
+    this.pending.delete(id);
+    p.sample.deliveryMs = Math.max(0, at - p.sentAt);
+    p.sample.endToEndMs = Math.max(0, at - p.speechEndedAt);
+    this.deps.latency.add(p.sample);
+    this.deps.log({ event: 'latency', ...p.sample }, 'utterance latency');
+  }
+
+  private async process(
+    speaker: Member,
+    listener: Member,
+    msg: Utterance,
+    receivedAt: number,
+  ): Promise<() => void> {
+    const source = speaker.participant.language;
+    const target = listener.participant.language;
+    const direction = `${source}->${target}` as const;
+
+    // 1. Low ASR confidence: do not guess, ask the speaker to repeat.
+    if (msg.confidence !== null && msg.confidence < this.deps.minAsrConfidence) {
+      this.deps.log(
+        { event: 'please-repeat', id: msg.id, direction, confidence: msg.confidence },
+        'low ASR confidence',
+      );
+      const text = PLEASE_REPEAT[source];
+      const audio = await this.safeSynthesize(text, source, 'female');
+      return () =>
+        speaker.conn?.send({ type: 'please-repeat', id: msg.id, text, audio: toBase64(audio) });
+    }
+
+    // 2. Translation.
+    const t0 = this.now();
+    let result;
+    try {
+      result = await this.deps.translator.translate(
+        {
+          text: msg.text,
+          source,
+          target,
+          speakerGender: speaker.participant.gender,
+          listenerGender: listener.participant.gender,
+          formality:
+            listener.participant.language === 'fr-FR'
+              ? listener.participant.formality
+              : speaker.participant.formality,
+        },
+        AbortSignal.timeout(TRANSLATE_TIMEOUT_MS),
+      );
+    } catch (err) {
+      this.deps.log(
+        { event: 'translate-failed', id: msg.id, direction, error: String(err) },
+        'translation failed',
+      );
+      const text = PLEASE_REPEAT[source];
+      return () => speaker.conn?.send({ type: 'please-repeat', id: msg.id, text, audio: null });
+    }
+    const t1 = this.now();
+
+    // 3. Internal reviewer.
+    const outcome = review({ original: msg.text, confidence: msg.confidence, result });
+    const t2 = this.now();
+
+    // 4. Speech. Synthesized even when held, so "play anyway" is instant.
+    const audio = await this.safeSynthesize(result.translation, target, speaker.participant.gender);
+    const t3 = this.now();
+
+    const payload: TranslationPayload = {
+      id: msg.id,
+      original: msg.text,
+      translation: result.translation,
+      sourceLanguage: source,
+      targetLanguage: target,
+      sensitive: outcome.sensitive,
+      warnings: outcome.warnings,
+    };
+
+    const sample: LatencySample = {
+      direction,
+      asrMs: Math.max(0, msg.recognizedAt - msg.speechEndedAt),
+      uplinkMs: Math.max(0, receivedAt - msg.recognizedAt),
+      translateMs: t1 - t0,
+      reviewMs: t2 - t1,
+      ttsMs: t3 - t2,
+      deliveryMs: null,
+      endToEndMs: null,
+      at: new Date(receivedAt).toISOString(),
+    };
+    this.deps.log(
+      {
+        event: 'translated',
+        id: msg.id,
+        direction,
+        held: !outcome.approved,
+        sensitive: outcome.sensitive,
+        warnings: outcome.warnings.map((w) => w.kind),
+      },
+      'utterance translated',
+    );
+
+    return () => {
+      const sentAt = this.now();
+      // Only auto-played translations count for latency; held ones wait on a person.
+      if (outcome.approved) {
+        this.pending.set(msg.id, {
+          sample,
+          speechEndedAt: msg.speechEndedAt,
+          sentAt,
+          expires: setTimeout(() => this.pending.delete(msg.id), 60_000).unref(),
+        });
+      }
+      listener.conn?.send({ type: 'peer-translation', payload, audio: toBase64(audio) });
+      speaker.conn?.send({ type: 'own-translation', payload });
+    };
+  }
+
+  private async safeSynthesize(text: string, language: Language, gender: 'male' | 'female') {
+    try {
+      return await this.deps.synthesizer.synthesize(text, language, gender);
+    } catch (err) {
+      // Captions still go through; the listener just gets no audio.
+      this.deps.log(
+        { event: 'tts-failed', language, error: String(err) },
+        'speech synthesis failed',
+      );
+      return null;
+    }
+  }
+}
