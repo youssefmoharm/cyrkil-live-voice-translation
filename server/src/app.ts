@@ -1,19 +1,234 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
+import { ClientMessageSchema, type ServerMessage } from '@cyrkil/shared';
 import { fastify, type FastifyServerOptions } from 'fastify';
+import type { Config } from './config.ts';
+import { loadConfig } from './config.ts';
+import { AzureSynthesizer, issueSpeechToken } from './providers/azure.ts';
+import { GeminiTranslator } from './providers/gemini.ts';
+import { FALLBACK_ICE_SERVERS, fetchMeteredIceServers } from './providers/ice.ts';
+import { MockSynthesizer, MockTranslator } from './providers/mock.ts';
+import type { SpeechSynthesizer, Translator } from './providers/types.ts';
+import { LatencyLog } from './pipeline/metrics.ts';
+import { MAX_MEMBERS, RoomRegistry, type Member, type Room } from './pipeline/room.ts';
+import { TranslationPipeline } from './pipeline/translate-utterance.ts';
+
+export interface AppDeps {
+  config?: Config;
+  translator?: Translator;
+  synthesizer?: SpeechSynthesizer;
+  /** How long a dropped phone keeps its seat before the peer is told it left. */
+  rejoinGraceMs?: number;
+}
 
 // Builds the app without listening, so tests can call it with app.inject().
-export async function buildApp(options: FastifyServerOptions = {}) {
+export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps = {}) {
+  const config = deps.config ?? loadConfig();
   const app = fastify(options);
   await app.register(websocket);
 
+  const translator =
+    deps.translator ??
+    (config.mockAi
+      ? new MockTranslator()
+      : new GeminiTranslator(config.geminiApiKey!, config.geminiModel));
+  const synthesizer =
+    deps.synthesizer ??
+    (config.mockAi || !config.azureSpeechRegion
+      ? new MockSynthesizer()
+      : new AzureSynthesizer(config.azureSpeechKey!, config.azureSpeechRegion));
+  if (config.mockAi)
+    app.log.warn('MOCK AI mode: translation and speech are fake (no API keys set).');
+
+  const latency = new LatencyLog();
+  const rooms = new RoomRegistry();
+  const pipeline = new TranslationPipeline({
+    translator,
+    synthesizer,
+    latency,
+    minAsrConfidence: config.minAsrConfidence,
+    log: (obj, msg) => app.log.info(obj, msg),
+  });
+  const graceMs = deps.rejoinGraceMs ?? 30_000;
+
   app.get('/health', async () => ({ status: 'ok' }));
 
-  // Placeholder for WebRTC signaling: echoes each message back to the sender.
+  // What the client needs to know at start-up. No secrets.
+  app.get('/api/config', async () => ({
+    mockAi: config.mockAi,
+    speechRegion: config.mockAi ? null : config.azureSpeechRegion,
+  }));
+
+  // Short-lived Azure Speech token for in-browser recognition.
+  app.get('/api/speech-token', async (_req, reply) => {
+    if (config.mockAi || !config.azureSpeechKey || !config.azureSpeechRegion) {
+      return reply.code(503).send({ error: 'Speech recognition is not configured (mock mode).' });
+    }
+    try {
+      const token = await issueSpeechToken(config.azureSpeechKey, config.azureSpeechRegion);
+      return { token, region: config.azureSpeechRegion };
+    } catch (err) {
+      app.log.error({ error: String(err) }, 'speech token failed');
+      return reply.code(502).send({ error: 'Could not get a speech token.' });
+    }
+  });
+
+  app.get('/api/ice-servers', async () => {
+    if (config.meteredDomain && config.meteredApiKey) {
+      try {
+        return {
+          iceServers: await fetchMeteredIceServers(config.meteredDomain, config.meteredApiKey),
+        };
+      } catch (err) {
+        app.log.error({ error: String(err) }, 'TURN credentials failed; falling back to STUN only');
+      }
+    }
+    return { iceServers: FALLBACK_ICE_SERVERS };
+  });
+
+  // Latency report (timings only, no call content).
+  app.get('/api/metrics', async () => ({ directions: latency.report(), samples: latency.all() }));
+
   app.get('/ws', { websocket: true }, (socket) => {
-    socket.on('message', (data, isBinary) => {
-      socket.send(data, { binary: isBinary });
+    let room: Room | null = null;
+    let me: Member | null = null;
+
+    const conn = {
+      send(msg: ServerMessage) {
+        if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(msg));
+      },
+    };
+
+    socket.on('message', (data) => {
+      let parsed;
+      try {
+        parsed = ClientMessageSchema.safeParse(JSON.parse(data.toString()));
+      } catch {
+        parsed = null;
+      }
+      if (!parsed?.success) {
+        conn.send({ type: 'error', message: 'Invalid message.' });
+        return;
+      }
+      const msg = parsed.data;
+
+      if (msg.type === 'ping') {
+        conn.send({ type: 'pong', clientTime: msg.clientTime, serverTime: Date.now() });
+        return;
+      }
+
+      if (msg.type === 'join') {
+        if (me) return;
+        const r = rooms.getOrCreate(msg.roomId);
+        const existing = r.find(msg.clientId);
+        if (existing) {
+          // Same phone coming back after a network drop: take its seat back.
+          if (existing.graceTimer) clearTimeout(existing.graceTimer);
+          existing.graceTimer = null;
+          existing.conn = conn;
+          existing.participant = msg.participant;
+          me = existing;
+        } else {
+          if (r.members.length >= MAX_MEMBERS) {
+            conn.send({ type: 'room-full' });
+            return;
+          }
+          me = {
+            clientId: msg.clientId,
+            participant: msg.participant,
+            conn,
+            consent: null,
+            deliveryChain: Promise.resolve(),
+            graceTimer: null,
+          };
+          r.members.push(me);
+        }
+        room = r;
+        const peer = r.other(me);
+        conn.send({ type: 'joined', roomId: r.id, peer: peer?.participant ?? null });
+        if (peer) {
+          peer.conn?.send({ type: 'peer-joined', peer: me.participant });
+          // Both present for the first time: each hears the AI disclosure.
+          if (me.consent === null) void pipeline.disclose(me);
+          if (peer.consent === null) void pipeline.disclose(peer);
+          if (me.consent !== null)
+            conn.send({ type: 'peer-consent', accepted: peer.consent === true });
+        }
+        return;
+      }
+
+      if (!room || !me) {
+        conn.send({ type: 'error', message: 'Join a room first.' });
+        return;
+      }
+      const peer = room.other(me);
+
+      switch (msg.type) {
+        case 'offer':
+        case 'answer':
+        case 'ice-candidate':
+          peer?.conn?.send(msg);
+          return;
+        case 'consent':
+          me.consent = msg.accepted;
+          peer?.conn?.send({ type: 'peer-consent', accepted: msg.accepted });
+          if (!msg.accepted) {
+            peer?.conn?.send({ type: 'peer-left', reason: 'refused' });
+            rooms.remove(room, me);
+            room = null;
+            me = null;
+          }
+          return;
+        case 'utterance':
+          if (!peer || !room.bothConsented()) {
+            conn.send({
+              type: 'error',
+              message: 'Translation starts once both people have joined and accepted.',
+            });
+            return;
+          }
+          void pipeline
+            .handle(me, peer, msg)
+            .catch((err) => app.log.error({ error: String(err) }, 'pipeline error'));
+          return;
+        case 'playback-started':
+          pipeline.playbackStarted(msg.id, msg.at);
+          return;
+        case 'leave':
+          peer?.conn?.send({ type: 'peer-left', reason: 'left' });
+          rooms.remove(room, me);
+          room = null;
+          me = null;
+          return;
+      }
+    });
+
+    socket.on('close', () => {
+      if (!room || !me) return;
+      const r = room;
+      const m = me;
+      if (m.conn !== conn) return; // Already replaced by a newer connection.
+      m.conn = null;
+      // Keep the seat for a while: phones drop off briefly on weak networks.
+      m.graceTimer = setTimeout(() => {
+        r.other(m)?.conn?.send({ type: 'peer-left', reason: 'disconnected' });
+        rooms.remove(r, m);
+      }, graceMs);
+      m.graceTimer.unref();
     });
   });
+
+  // In production the server also serves the built client, so one HTTPS link is enough.
+  const dist = config.clientDist ? resolve(config.clientDist) : null;
+  if (dist && existsSync(dist)) {
+    await app.register(fastifyStatic, { root: dist });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');
+      return reply.code(404).send({ error: 'Not found' });
+    });
+  }
 
   return app;
 }

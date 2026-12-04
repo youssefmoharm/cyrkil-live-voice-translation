@@ -1,0 +1,60 @@
+import { z } from 'zod';
+import { buildSystemPrompt, RESPONSE_SCHEMA } from './prompt.ts';
+import type { TranslationRequest, TranslationResult, Translator } from './types.ts';
+
+const ResponseSchema = z.object({
+  translation: z.string(),
+  names: z.array(z.object({ source: z.string(), target: z.string() })).default([]),
+  sensitive: z.boolean().default(false),
+});
+
+const GenerateContentResponse = z.object({
+  candidates: z
+    .array(
+      z.object({
+        content: z.object({ parts: z.array(z.object({ text: z.string().optional() })) }).optional(),
+      }),
+    )
+    .optional(),
+});
+
+/** Translation through the Gemini REST API (generateContent, JSON output). */
+export class GeminiTranslator implements Translator {
+  private readonly apiKey: string;
+  private readonly model: string;
+
+  constructor(apiKey: string, model: string) {
+    this.apiKey = apiKey;
+    this.model = model;
+  }
+
+  async translate(req: TranslationRequest, signal?: AbortSignal): Promise<TranslationResult> {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent`;
+    const res = await fetch(url, {
+      method: 'POST',
+      signal,
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': this.apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: buildSystemPrompt(req) }] },
+        contents: [{ role: 'user', parts: [{ text: req.text }] }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+          responseSchema: RESPONSE_SCHEMA,
+        },
+      }),
+    });
+    if (!res.ok) {
+      // Status only: the body can echo the request, which contains call content.
+      throw new Error(`Gemini request failed with HTTP ${res.status}`);
+    }
+    const body = GenerateContentResponse.parse(await res.json());
+    const text = body.candidates?.[0]?.content?.parts.map((p) => p.text ?? '').join('') ?? '';
+    const parsed = ResponseSchema.parse(JSON.parse(text));
+    return {
+      translation: parsed.translation.trim(),
+      names: parsed.names,
+      sensitive: parsed.sensitive,
+    };
+  }
+}
