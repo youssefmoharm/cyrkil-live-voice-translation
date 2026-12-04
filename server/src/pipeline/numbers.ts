@@ -164,10 +164,17 @@ const LATIN: Record<string, number> = {
 const FRACTIONS: Record<string, number> = { نص: 30, نصف: 30, ربع: 15, تلت: 20, ثلث: 20 };
 
 type Tok =
-  | { kind: 'num'; value: number; digits: string; single: boolean; latin?: boolean }
+  | {
+      kind: 'num';
+      value: number;
+      digits: string;
+      single: boolean;
+      latin?: boolean;
+      arabicWord?: boolean;
+    }
   | { kind: 'and'; latin?: boolean }
   | { kind: 'frac'; minutes: number }
-  | { kind: 'other' };
+  | { kind: 'other'; word?: string };
 
 function wordValue(raw: string): { value: number; single: boolean } | null {
   const w = normalizeArabic(raw);
@@ -241,8 +248,14 @@ function tokenize(text: string): Tok[] {
     const v = wordValue(word);
     toks.push(
       v
-        ? { kind: 'num', value: v.value, digits: String(v.value), single: v.single }
-        : { kind: 'other' },
+        ? {
+            kind: 'num',
+            value: v.value,
+            digits: String(v.value),
+            single: v.single,
+            arabicWord: true,
+          }
+        : { kind: 'other', word: normalizeArabic(word) },
     );
   }
   return toks;
@@ -302,6 +315,7 @@ export function extractNumbers(text: string): string[] {
       continue;
     }
     // Compound spoken number: sum the parts joined by "و" (and "X الف" multiplies).
+    const before = toks[i - 1];
     let total = t.value;
     i++;
     if (toks[i]?.kind === 'num' && (toks[i] as { value: number }).value === 1000 && total < 1000) {
@@ -312,7 +326,14 @@ export function extractNumbers(text: string): string[] {
       total += (toks[i + 1] as { value: number }).value;
       i += 2;
     }
-    out.push(t.digits.startsWith('0') && total === t.value ? t.digits : String(total));
+    // A lone "واحد" is usually "someone / a" ("واحد صاحبي" = a friend of mine),
+    // not the number 1, except as a time ("الساعة واحدة").
+    const loneOne =
+      t.arabicWord &&
+      total === 1 &&
+      !(before?.kind === 'other' && /^(ال)?ساعه$/.test(before.word ?? ''));
+    if (!loneOne)
+      out.push(t.digits.startsWith('0') && total === t.value ? t.digits : String(total));
     // "اتنين ونص" (half past two): the minutes count as their own number.
     if (total <= 12 && toks[i]?.kind === 'and' && toks[i + 1]?.kind === 'frac') {
       out.push(String((toks[i + 1] as { minutes: number }).minutes));

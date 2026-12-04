@@ -33,7 +33,7 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
     deps.translator ??
     (config.mockAi
       ? new MockTranslator()
-      : new GeminiTranslator(config.geminiApiKey!, config.geminiModel));
+      : new GeminiTranslator(config.geminiApiKey!, config.geminiModel, config.geminiThinking));
   const synthesizer =
     deps.synthesizer ??
     (config.mockAi || !config.azureSpeechRegion
@@ -68,7 +68,7 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
     }
     try {
       const token = await issueSpeechToken(config.azureSpeechKey, config.azureSpeechRegion);
-      return { token, region: config.azureSpeechRegion };
+      return { token, region: config.azureSpeechRegion, silenceMs: config.speechSilenceMs };
     } catch (err) {
       app.log.error({ error: String(err) }, 'speech token failed');
       return reply.code(502).send({ error: 'Could not get a speech token.' });
@@ -190,7 +190,7 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
             return;
           }
           void pipeline
-            .handle(me, peer, msg)
+            .handle(me, peer, msg, room)
             .catch((err) => app.log.error({ error: String(err) }, 'pipeline error'));
           return;
         case 'playback-started':

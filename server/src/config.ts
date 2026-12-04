@@ -7,10 +7,14 @@ export interface Config {
   azureSpeechRegion: string | null;
   geminiApiKey: string | null;
   geminiModel: string;
+  /** Gemini thinking level ("minimal" is fastest); empty = model default. */
+  geminiThinking: string | null;
   meteredDomain: string | null;
   meteredApiKey: string | null;
   /** ASR confidence below this triggers "please repeat" instead of translating. */
   minAsrConfidence: number;
+  /** Pause (ms) that ends a sentence for the recogniser. Longer = fewer cut sentences, more delay. */
+  speechSilenceMs: number;
   /** Folder with the built client, served at / in production. */
   clientDist: string | null;
 }
@@ -29,6 +33,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid MIN_ASR_CONFIDENCE: ${env.MIN_ASR_CONFIDENCE}`);
   }
 
+  const speechSilenceMs = Number(env.SPEECH_SILENCE_MS || 700);
+  if (!Number.isInteger(speechSilenceMs) || speechSilenceMs < 100 || speechSilenceMs > 5000) {
+    throw new Error(`Invalid SPEECH_SILENCE_MS: ${env.SPEECH_SILENCE_MS}`);
+  }
+
   const azureSpeechKey = blank(env.AZURE_SPEECH_KEY);
   const geminiApiKey = blank(env.GEMINI_API_KEY);
   // Mock mode is on when asked for, or automatically when keys are missing.
@@ -41,10 +50,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     azureSpeechKey,
     azureSpeechRegion: blank(env.AZURE_SPEECH_REGION),
     geminiApiKey,
-    geminiModel: blank(env.GEMINI_MODEL) ?? 'gemini-3.5-flash-lite',
+    // Flash (not Flash-Lite) for better Egyptian Arabic, with minimal thinking to keep it fast.
+    geminiModel: blank(env.GEMINI_MODEL) ?? 'gemini-3.6-flash',
+    geminiThinking: blank(env.GEMINI_THINKING) ?? 'minimal',
     meteredDomain: blank(env.METERED_DOMAIN),
     meteredApiKey: blank(env.METERED_API_KEY),
     minAsrConfidence,
+    speechSilenceMs,
     clientDist: blank(env.CLIENT_DIST),
   };
 }

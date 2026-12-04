@@ -22,7 +22,9 @@ const MeteredResponse = z.array(
 
 /** Fetches short-lived TURN credentials from Metered, keeping the API key on the server. */
 export async function fetchMeteredIceServers(domain: string, apiKey: string): Promise<IceServer[]> {
-  const url = `https://${domain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(apiKey)}`;
+  // Accept "x.metered.live" or a pasted "https://x.metered.live/".
+  const host = domain.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const url = `https://${host}/api/v1/turn/credentials?apiKey=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error(`Metered request failed with HTTP ${res.status}`);
   return MeteredResponse.parse(await res.json());

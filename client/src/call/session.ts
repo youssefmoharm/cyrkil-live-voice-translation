@@ -392,6 +392,7 @@ export class CallSession {
 
   private sendUtterance(u: {
     text: string;
+    alternatives?: string[];
     confidence: number | null;
     speechEndedAt: number;
     recognizedAt: number;
@@ -403,6 +404,7 @@ export class CallSession {
       type: 'utterance',
       id,
       text: u.text,
+      alternatives: u.alternatives ?? [],
       confidence: u.confidence,
       speechEndedAt: this.clock.toServer(u.speechEndedAt),
       recognizedAt: this.clock.toServer(u.recognizedAt),

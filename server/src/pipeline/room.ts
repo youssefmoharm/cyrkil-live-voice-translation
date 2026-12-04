@@ -17,9 +17,24 @@ export interface Member {
 
 export const MAX_MEMBERS = 2;
 
+/** Sentences kept as translation context. In memory only, gone when the call ends. */
+export const CONTEXT_TURNS = 6;
+
+export interface Turn {
+  speakerId: string;
+  original: string;
+  translation: string;
+}
+
 export class Room {
   readonly id: string;
   readonly members: Member[] = [];
+  readonly history: Turn[] = [];
+
+  remember(turn: Turn): void {
+    this.history.push(turn);
+    if (this.history.length > CONTEXT_TURNS) this.history.shift();
+  }
 
   constructor(id: string) {
     this.id = id;

@@ -18,8 +18,9 @@ export function buildSystemPrompt(req: TranslationRequest): string {
   const rules = [
     `You are the live interpreter in a phone call. Translate what the speaker just said from ${src} into ${tgt}. Output only the translation, in the JSON format requested.`,
     TARGET_STYLE[req.target],
-    'The input is a speech-recognition transcript: it may lack punctuation or contain small recognition errors. Translate the intended meaning.',
-    'Translate idioms, sayings and greetings by meaning, never word for word. Examples: "هموت من الضحك" = "I\'m dying of laughter / that\'s hilarious" (nothing about death); "على عيني وراسي" = "gladly / with pleasure"; "خليها عليا" = "it\'s on me / I\'ll pay"; "يا باشا" is a friendly form of address, not a title; "let\'s touch base" = "نبقى نتكلم / on se recontacte".',
+    'The input is a speech-recognition transcript: words may be run together or split wrongly (e.g. "أناتعبان شويةومحتاج" = "أنا تعبان شوية ومحتاج"), and it may lack punctuation, be cut mid-sentence, or contain recognition errors (wrong but similar-sounding words). Use the conversation so far to work out what was meant, and translate that meaning. Do not add content that was not said.',
+    'You may be given the conversation so far. Use it only to resolve meaning, pronouns, gender and tone; translate only the new sentence.',
+    'Translate idioms, sayings and greetings by meaning, never word for word. Examples: "أنا تعبان شوية" = "I\'m not feeling well" (Egyptian تعبان usually means unwell, not only tired); "هموت من الضحك" = "I\'m dying of laughter / that\'s hilarious" (nothing about death); "على عيني وراسي" = "gladly / with pleasure"; "خليها عليا" = "it\'s on me / I\'ll pay"; "يا باشا" is a friendly form of address, not a title; "let\'s touch base" = "نبقى نتكلم / on se recontacte".',
     'Egyptian speech often mixes in English or French words (code-switching). Understand them in context and translate the whole sentence naturally.',
     'Numbers, prices, currencies, phone numbers, dates and times must be carried over EXACTLY. Write every number with Western digits (0-9), e.g. "ميتين وخمسين" -> "250", "اتنين ونص الضهر" -> "2:30 PM", "14 h 30" -> "2:30". Phone numbers: every digit, in the same order. Never round or change a value.',
     'Personal names, company names, street names and addresses stay as they are: transliterate them, never translate their meaning (e.g. "شارع التحرير" -> "Tahrir Street", "محمد عبد الرحمن" -> "Mohamed Abdel Rahman"). List each one in names, with "source" copied exactly from the input and "target" copied exactly from your translation.',
@@ -37,11 +38,36 @@ export function buildSystemPrompt(req: TranslationRequest): string {
       'French "vous" addressed to one person is polite: render it with "حضرتك" in Egyptian Arabic. A question like "On peut se tutoyer ?" is a request to speak less formally, translate that meaning.',
     );
   }
+  if (req.target === 'ar-EG') {
+    rules.push(
+      'Egyptian Arabic style examples (English -> Egyptian): "What do you mean?" -> "قصدك إيه؟"; "I\'m on my way" -> "أنا في الطريق / جاي حالًا"; "No problem at all" -> "ولا يهمك"; "Can you hear me?" -> "سامعني؟"; "I need it by Monday" -> "محتاجه قبل يوم الاتنين"; "I\'ll text you" -> "هبعتلك رسالة". Use Egyptian words (عايز، دلوقتي، إزاي، فين، كده، مش، هـ for future), not MSA (أريد، الآن، كيف، أين، هكذا، ليس، سوف).',
+    );
+  }
   rules.push(
     'Set sensitive=true if the sentence is about health/medical issues, legal matters, or money/financial commitments beyond a casual price mention; otherwise false.',
     'If the input is just a filler or noise ("uh", "mm"), return it unchanged.',
   );
   return rules.map((r, i) => `${i + 1}. ${r}`).join('\n');
+}
+
+/** The new sentence, preceded by the recent conversation when there is any. */
+export function buildUserMessage(req: TranslationRequest): string {
+  const parts: string[] = [];
+  if (req.context?.length) {
+    const lines = req.context.map(
+      (t) =>
+        `${t.bySpeaker ? 'Speaker' : 'Other person'}: ${t.original}  (translated: ${t.translation})`,
+    );
+    parts.push(`Conversation so far, for context only (do not translate):\n${lines.join('\n')}`);
+  }
+  parts.push(`New sentence from the speaker, translate this:\n${req.text}`);
+  const others = (req.alternatives ?? []).filter((a) => a.trim() && a.trim() !== req.text.trim());
+  if (others.length) {
+    parts.push(
+      `Other speech-recognition guesses for the same audio (use them only if the main transcript looks misheard):\n${others.map((a) => `- ${a}`).join('\n')}`,
+    );
+  }
+  return parts.join('\n\n');
 }
 
 export const RESPONSE_SCHEMA = {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { buildSystemPrompt, RESPONSE_SCHEMA } from './prompt.ts';
+import { buildSystemPrompt, buildUserMessage, RESPONSE_SCHEMA } from './prompt.ts';
 import type { TranslationRequest, TranslationResult, Translator } from './types.ts';
 
 const ResponseSchema = z.object({
@@ -22,10 +22,12 @@ const GenerateContentResponse = z.object({
 export class GeminiTranslator implements Translator {
   private readonly apiKey: string;
   private readonly model: string;
+  private readonly thinkingLevel: string | null;
 
-  constructor(apiKey: string, model: string) {
+  constructor(apiKey: string, model: string, thinkingLevel: string | null = null) {
     this.apiKey = apiKey;
     this.model = model;
+    this.thinkingLevel = thinkingLevel;
   }
 
   async translate(req: TranslationRequest, signal?: AbortSignal): Promise<TranslationResult> {
@@ -36,11 +38,12 @@ export class GeminiTranslator implements Translator {
       headers: { 'content-type': 'application/json', 'x-goog-api-key': this.apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: buildSystemPrompt(req) }] },
-        contents: [{ role: 'user', parts: [{ text: req.text }] }],
+        contents: [{ role: 'user', parts: [{ text: buildUserMessage(req) }] }],
         generationConfig: {
           temperature: 0.2,
           responseMimeType: 'application/json',
           responseSchema: RESPONSE_SCHEMA,
+          ...(this.thinkingLevel ? { thinkingConfig: { thinkingLevel: this.thinkingLevel } } : {}),
         },
       }),
     });
