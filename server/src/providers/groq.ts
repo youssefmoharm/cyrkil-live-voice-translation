@@ -35,8 +35,14 @@ export class GroqTranslator implements Translator {
       body: JSON.stringify({
         model: this.model,
         temperature: 0.2,
-        // A sentence's JSON is well under this; the cap only stops a runaway reply.
-        max_tokens: 400,
+        // A sentence's JSON (plus brief reasoning) is well under this; the cap
+        // only stops a runaway reply.
+        max_tokens: 1024,
+        // gpt-oss models reason before answering: keep it short for speed, and
+        // don't send the reasoning back (the reply is the JSON only).
+        ...(this.model.startsWith('openai/gpt-oss')
+          ? { reasoning_effort: 'low', include_reasoning: false }
+          : {}),
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: `${buildSystemPrompt(req)}\n${JSON_INSTRUCTIONS}` },

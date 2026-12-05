@@ -39,7 +39,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid MIN_ASR_CONFIDENCE: ${env.MIN_ASR_CONFIDENCE}`);
   }
 
-  const speechSilenceMs = Number(env.SPEECH_SILENCE_MS || 500);
+  const speechSilenceMs = Number(env.SPEECH_SILENCE_MS || 400);
   if (!Number.isInteger(speechSilenceMs) || speechSilenceMs < 100 || speechSilenceMs > 5000) {
     throw new Error(`Invalid SPEECH_SILENCE_MS: ${env.SPEECH_SILENCE_MS}`);
   }
@@ -58,7 +58,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     azureSpeechRegion: blank(env.AZURE_SPEECH_REGION),
     translationProvider: env.TRANSLATION_PROVIDER === 'gemini' ? 'gemini' : 'groq',
     groqApiKey,
-    groqModel: blank(env.GROQ_MODEL) ?? 'llama-3.3-70b-versatile',
+    groqModel: blank(env.GROQ_MODEL) ?? 'openai/gpt-oss-120b',
     geminiApiKey,
     // Flash (not Flash-Lite) for better Egyptian Arabic, with minimal thinking to keep it fast.
     geminiModel: blank(env.GEMINI_MODEL) ?? 'gemini-3.6-flash',

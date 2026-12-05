@@ -158,10 +158,10 @@ export class Recognizer {
     config.speechRecognitionLanguage = this.language;
     config.outputFormat = sdk.OutputFormat.Detailed; // gives a confidence score
     // Pause that ends a sentence. Too short cuts sentences in half (worse
-    // translations); too long adds delay. Server setting, default 500 ms.
+    // translations); too long adds delay. Server setting, default 400 ms.
     config.setProperty(
       sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs,
-      String(silenceMs ?? 500),
+      String(silenceMs ?? 400),
     );
     config.setProfanity(sdk.ProfanityOption.Raw);
 
