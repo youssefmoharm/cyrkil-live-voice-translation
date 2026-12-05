@@ -32,3 +32,13 @@ export const HELD_SPOKEN_WARNING: Record<Language, string> = {
   'en-US': 'Careful: the next translation may have a wrong number or name.',
   'fr-FR': 'Attention : la traduction suivante peut contenir un nombre ou un nom erroné.',
 };
+
+/** Said and shown at the start of an appointment-mode call. */
+export const APPOINTMENT_WARNING: Record<Language, string> = {
+  'ar-EG':
+    'ده موعد طبي أو إداري. الترجمة أوتوماتيك وممكن تغلط: اتأكد من كل رقم وكل جرعة وكل تاريخ، ولو محتاج اطلب مترجم بشري.',
+  'en-US':
+    'This is a medical or administrative appointment. The translation is automatic and can make mistakes: check every number, dose and date, and ask for a human interpreter if you need one.',
+  'fr-FR':
+    'Ceci est un rendez-vous médical ou administratif. La traduction est automatique et peut se tromper : vérifiez chaque nombre, dose et date, et demandez un interprète humain si besoin.',
+};

@@ -1,5 +1,7 @@
 import {
+  APPOINTMENT_WARNING,
   AUTOMATIC_TRANSLATION_NOTE,
+  callModeOf,
   type FeedbackInput,
   type FeedbackIssue,
   type Language,
@@ -51,6 +53,8 @@ export interface CallState {
   notice: string | null;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  /** Set once someone asked for a human interpreter (appointment mode). */
+  interpreter: { byMe: boolean; contact: string | null } | null;
   /** When the current live stretch started (Date.now()), for the call timer. */
   liveSince: number | null;
 }
@@ -121,6 +125,7 @@ export class CallSession {
       notice: null,
       localStream,
       remoteStream: null,
+      interpreter: null,
       liveSince: null,
     };
     this.player = new TranslationPlayer((playing) => this.set({ playing }));
@@ -224,6 +229,10 @@ export class CallSession {
     if (!c) return;
     this.upsertCaption(id, { mine: false, status: 'played' });
     this.player.enqueue({ id, audioBase64: c.audio ?? null });
+  }
+
+  requestInterpreter(): void {
+    this.signaling.send({ type: 'interpreter-request' });
   }
 
   hangUp(): void {
@@ -339,6 +348,9 @@ export class CallSession {
       case 'please-repeat':
         this.upsertCaption(msg.id, { mine: true, translation: msg.text, status: 'repeat' });
         this.player.enqueue({ id: `repeat-${msg.id}`, audioBase64: msg.audio });
+        return;
+      case 'interpreter-requested':
+        this.set({ interpreter: { byMe: msg.byMe, contact: msg.contact } });
         return;
       case 'error':
         this.set({ notice: msg.message });
@@ -568,6 +580,15 @@ export class CallSession {
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`Feedback failed: ${res.status}`);
+  }
+
+  /** The call's mode: a mode chosen by either person applies to both. */
+  get mode() {
+    return callModeOf(this.me, this.state.peer);
+  }
+
+  get appointmentWarning(): string {
+    return APPOINTMENT_WARNING[this.me.language];
   }
 
   get access() {

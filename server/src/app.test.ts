@@ -452,3 +452,84 @@ test('tone carry-over: off by default, and a speaker who turns it on gets prosod
   expect((await a.next('peer-translation')).payload.tone).toBeUndefined();
   expect(tones).toEqual(['urgent', undefined]);
 });
+
+test('appointment mode: warning in the disclosure, every translation marked sensitive', async () => {
+  const app = await buildApp({}, { config, synthesizer: new MockSynthesizer() });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const addr = app.server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const a = new Client(`ws://127.0.0.1:${port}/ws`);
+  const b = new Client(`ws://127.0.0.1:${port}/ws`);
+  close = async () => {
+    a.ws.close();
+    b.ws.close();
+    await app.close();
+  };
+  await Promise.all([a.open(), b.open()]);
+  a.send({
+    type: 'join',
+    roomId: 'appt1',
+    clientId: 'client-a-123',
+    participant: { language: 'fr-FR', gender: 'female', formality: 'vous', mode: 'appointment' },
+  });
+  await a.next('joined');
+  b.send({
+    type: 'join',
+    roomId: 'appt1',
+    clientId: 'client-b-123',
+    participant: { language: 'ar-EG', gender: 'male', formality: 'vous' },
+  });
+  expect((await a.next('disclosure')).text).toContain('rendez-vous médical');
+  expect((await b.next('disclosure')).text).toContain('موعد طبي');
+  a.send({ type: 'consent', accepted: true });
+  b.send({ type: 'consent', accepted: true });
+  await a.next('peer-consent');
+  await b.next('peer-consent');
+  say(b, 'ap1', 'أنا كويس');
+  expect((await a.next('peer-translation')).payload.sensitive).toBe(true);
+});
+
+test('standard mode: an everyday sentence is not marked sensitive', async () => {
+  const { a, b } = await startCustomRoom({});
+  say(b, 'st1', 'Hello');
+  expect((await a.next('peer-translation')).payload.sensitive).toBe(false);
+});
+
+test('a human-interpreter request reaches both people with the configured contact', async () => {
+  const app = await buildApp(
+    {},
+    {
+      config: { ...config, humanInterpreterContact: '+33 1 23 45 67 89' },
+      synthesizer: new MockSynthesizer(),
+    },
+  );
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const addr = app.server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const a = new Client(`ws://127.0.0.1:${port}/ws`);
+  const b = new Client(`ws://127.0.0.1:${port}/ws`);
+  close = async () => {
+    a.ws.close();
+    b.ws.close();
+    await app.close();
+  };
+  await Promise.all([a.open(), b.open()]);
+  for (const [c, id, language] of [
+    [a, 'client-a-123', 'fr-FR'],
+    [b, 'client-b-123', 'ar-EG'],
+  ] as const) {
+    c.send({
+      type: 'join',
+      roomId: 'interp1',
+      clientId: id,
+      participant: { language, gender: 'male', formality: 'vous', mode: 'appointment' },
+    });
+    await c.next('joined');
+  }
+  a.send({ type: 'interpreter-request' });
+  expect(await a.next('interpreter-requested')).toMatchObject({
+    byMe: true,
+    contact: '+33 1 23 45 67 89',
+  });
+  expect(await b.next('interpreter-requested')).toMatchObject({ byMe: false });
+});

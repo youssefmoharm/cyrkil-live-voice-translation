@@ -178,6 +178,7 @@ export function CallScreen({ session }: { session: CallSession }) {
   const status = statusOf(s);
   const hasRemoteVideo = !!s.remoteStream && s.rtc === 'connected';
   const access = session.access;
+  const appointment = session.mode === 'appointment';
 
   return (
     <main className="flex h-dvh flex-col bg-[#05060f] text-white">
@@ -266,6 +267,50 @@ export function CallScreen({ session }: { session: CallSession }) {
       )}
 
       <section className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-3 pb-2">
+        {appointment && s.phase !== 'consent' && (
+          <div
+            role="note"
+            dir="auto"
+            className="mb-3 rounded-2xl bg-amber-400/15 p-3 text-sm text-amber-100 ring-1 ring-amber-400/30"
+          >
+            <p className="mb-1 text-xs font-semibold tracking-wider text-amber-300 uppercase">
+              ⚕ Medical / admin appointment
+            </p>
+            {session.appointmentWarning}
+          </div>
+        )}
+        {s.interpreter && (
+          <div
+            role="status"
+            className="animate-fade-up mb-3 rounded-2xl bg-sky-400/15 p-3 text-sm text-sky-100 ring-1 ring-sky-400/30"
+          >
+            <p className="font-semibold">
+              {s.interpreter.byMe
+                ? 'You asked for a human interpreter.'
+                : 'The other person asked for a human interpreter.'}
+            </p>
+            {s.interpreter.contact ? (
+              <p>
+                Interpreter service:{' '}
+                <a
+                  className="font-semibold underline"
+                  href={
+                    /^https?:/.test(s.interpreter.contact)
+                      ? s.interpreter.contact
+                      : `tel:${s.interpreter.contact.replace(/[^+\d]/g, '')}`
+                  }
+                >
+                  {s.interpreter.contact}
+                </a>
+              </p>
+            ) : (
+              <p className="text-sky-100/80">
+                In the full service an on-call interpreter joins this call. This prototype has no
+                interpreter service connected, so please pause on important points.
+              </p>
+            )}
+          </div>
+        )}
         {s.phase === 'waiting' && <ShareLink />}
         {s.phase === 'consent' && s.disclosure && (
           <div
@@ -369,6 +414,17 @@ export function CallScreen({ session }: { session: CallSession }) {
           >
             {s.camOn ? <CamIcon /> : <CamOffIcon />}
           </ControlButton>
+          {appointment && s.phase === 'live' && (
+            <ControlButton
+              label="Interpreter"
+              ariaLabel="Ask for a human interpreter"
+              onClick={() => session.requestInterpreter()}
+            >
+              <span className="text-2xl" aria-hidden="true">
+                🧑‍💼
+              </span>
+            </ControlButton>
+          )}
           <ControlButton label="End" ariaLabel="End call" danger onClick={() => session.hangUp()}>
             <PhoneDownIcon className="h-7 w-7" />
           </ControlButton>

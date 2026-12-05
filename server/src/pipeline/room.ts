@@ -1,4 +1,4 @@
-import type { Participant, ServerMessage } from '@cyrkil/shared';
+import { callModeOf, type CallMode, type Participant, type ServerMessage } from '@cyrkil/shared';
 
 export interface Sender {
   send(msg: ServerMessage): void;
@@ -46,6 +46,10 @@ export class Room {
 
   other(member: Member): Member | undefined {
     return this.members.find((m) => m !== member);
+  }
+
+  get mode(): CallMode {
+    return callModeOf(...this.members.map((m) => m.participant));
   }
 
   bothConsented(): boolean {
