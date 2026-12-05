@@ -39,7 +39,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid MIN_ASR_CONFIDENCE: ${env.MIN_ASR_CONFIDENCE}`);
   }
 
-  const speechSilenceMs = Number(env.SPEECH_SILENCE_MS || 700);
+  const speechSilenceMs = Number(env.SPEECH_SILENCE_MS || 500);
   if (!Number.isInteger(speechSilenceMs) || speechSilenceMs < 100 || speechSilenceMs > 5000) {
     throw new Error(`Invalid SPEECH_SILENCE_MS: ${env.SPEECH_SILENCE_MS}`);
   }

@@ -289,7 +289,7 @@ Without keys the server runs in **mock mode**: translation is faked (`[fr-FR] or
 ### How an utterance flows
 
 1. The phone's mic stream (with echo cancellation) feeds WebRTC **and** the Azure recogniser.
-2. Azure detects the end of the sentence (700 ms of silence, `SPEECH_SILENCE_MS`) and returns the final text, its other guesses and a confidence score. Phrase lists help with mixed-in English/French words, Egyptian places and names.
+2. Azure detects the end of the sentence (500 ms of silence by default, `SPEECH_SILENCE_MS`) and returns the final text, its other guesses and a confidence score. Phrase lists help with mixed-in English/French words, Egyptian places and names.
 3. The phone sends `{text, confidence, speechEndedAt}` to the server over the WebSocket.
 4. Confidence below `MIN_ASR_CONFIDENCE` (0.45): the server answers "please repeat" in the speaker's language and translates nothing.
 5. The LLM (Groq, or Gemini as fallback) translates; the reviewer checks numbers and names; Azure TTS synthesizes the translation.
@@ -328,38 +328,49 @@ Low latency is critical to a natural conversation.
 
 Measured on a real call between two phones with `GET /api/metrics`, from the end of the speaker's sentence to the start of translated audio on the other phone.
 
-**Test conditions:** Phone A: `<model, Wi-Fi / mobile data>`. Phone B: `<model, Wi-Fi / mobile data>`. Server: the author's PC behind a Cloudflare tunnel. Date: `<date>`.
+**First measurement, before optimisation.** Date: 5 December 2026. Phone A and Phone B: `<model, Wi-Fi / mobile data>`. Server: the author's PC behind a Cloudflare tunnel. Arabic ↔ English only; Arabic ↔ French not measured yet.
 
 | Language Direction | Samples | Mean (ms) | Median (ms) | P90, worst 10% (ms) | Target |
 |---|---:|---:|---:|---:|---|
-| Egyptian Arabic → English | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
-| English → Egyptian Arabic | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
-| Egyptian Arabic → French | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
-| French → Egyptian Arabic | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
-| **All directions** | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
+| Egyptian Arabic → English | 18 | 3579 | 3449 | 4480 | < 2000 ms average |
+| English → Egyptian Arabic | 4 | 2702 | 2599 | 3450 | < 2000 ms average |
+| Egyptian Arabic → French | not yet measured | | | | < 2000 ms average |
+| French → Egyptian Arabic | not yet measured | | | | < 2000 ms average |
+| **All measured directions** | 22 | 3420 | 3447 | 4467 | < 2000 ms average |
+
+**Result:** the first call is **above the 2-second target** (about 3.4 s on average). The work to bring it down is tracked in the next section and in the commit history.
 
 ### Where the time goes
 
-Per-stage medians, also from `/api/metrics`:
+Per-stage medians from the same call, also from `/api/metrics`:
 
-| Processing Stage | Median (ms) |
-|---|---:|
-| Speech recognition final result (`asrMs`, includes the 700 ms silence wait) | `<ms>` |
-| Phone → server (`uplinkMs`) | `<ms>` |
-| Translation, LLM (`translateMs`) | `<ms>` |
-| Internal Review (`reviewMs`) | `<ms>` |
-| Text-to-Speech (`ttsMs`) | `<ms>` |
-| Server → listener's phone and playback start (`deliveryMs`) | `<ms>` |
-| **Total End-to-End** | **`<ms>`** |
+| Processing Stage | Arabic → English, median (ms) | English → Arabic, median (ms) |
+|---|---:|---:|
+| Speech recognition final result (`asrMs`, includes the 700 ms silence wait) | 1519 | 331 |
+| Phone → server (`uplinkMs`) | 117 | 121 |
+| Translation, LLM (`translateMs`) | 1003 | 1031 |
+| Internal Review (`reviewMs`) | 0 | 0 |
+| Text-to-Speech (`ttsMs`) | 646 | 790 |
+| Server → listener's phone and playback start (`deliveryMs`) | 248 | 129 |
+| **Total End-to-End** | **3449** | **2599** |
+
+What this first measurement shows:
+
+- **Speech recognition time grew during the call** on the Arabic phone, from about 0.7 s at the start of a call to 2.6 s after a few minutes. A real delay does not grow like that, so this points to the way the end of speech was timed (from the recogniser's audio clock, which drifts from the phone's real clock), not to slower recognition. At the start of each call, before the drift builds up, the stage was about 0.7 s.
+- **Translation (about 1 s) and text-to-speech (about 0.65 to 0.8 s)** are the two largest real stages.
+- The internal reviewer adds nothing measurable (0 ms), so accuracy checks on numbers, names and addresses cost no time.
 
 For reference, the translation step alone, measured in the offline test-sentence run (35 requests through Groq, paced for the free tier), had a **median of 1.15 s**, a P90 of 3.3 s, and a range of 0.6 to 4.4 s. Most requests took 0.7 to 3 s; the slow ones were the free tier queueing requests, not the length of the sentence. See [Test results](#test-sentence-results).
 
 ### How latency is kept down
 
 - Speech recognition streams from the phone straight to Azure, so the server only receives text.
-- The silence that ends a sentence is 700 ms by default and can be lowered with `SPEECH_SILENCE_MS`.
+- The silence that ends a sentence is 500 ms by default (it was 700 ms in the first measurement) and can be lowered with `SPEECH_SILENCE_MS`.
 - Groq was chosen as the translator for its fast inference; a short prompt and JSON output keep responses small.
 - The internal reviewer is plain code, not a second model call, so it adds almost nothing.
+- **Clock fix for the recognition stage.** The end of speech is now timed on the phone's real clock, re-anchored on every sentence's interim results, instead of the speech SDK's audio clock (which drifted by about 1% and made the recognition stage look longer and longer during a call). It can read up to about 0.1 to 0.2 s low, because the anchor includes the delay of the fastest interim result.
+- **Connections kept warm.** All calls to Groq, Gemini and Azure text-to-speech share one keep-alive connection pool (60 s idle instead of Node's default 4 s), and the server re-opens them every 25 s while anyone is in a call, so a sentence does not pay for a new TLS handshake.
+- **Shorter end-of-speech pause:** 500 ms by default (was 700 ms).
 - The next steps, listed in the vision document, are streaming TTS (start playback on the first audio chunk) and streaming translation while the speaker is still talking.
 
 ---
@@ -544,7 +555,7 @@ Open http://localhost:5173 in two browser windows: start a call in one, open the
 | `TRANSLATION_PROVIDER` | `groq` (default) or `gemini`: which one is tried first when both keys are set |
 | `METERED_DOMAIN`, `METERED_API_KEY` | TURN relay for mobile data |
 | `MIN_ASR_CONFIDENCE` | "Please repeat" threshold (default 0.45) |
-| `SPEECH_SILENCE_MS` | Pause that ends a sentence (default 700; lower is faster, higher cuts fewer sentences) |
+| `SPEECH_SILENCE_MS` | Pause that ends a sentence (default 500; lower is faster, higher cuts fewer sentences) |
 | `GEMINI_THINKING` | Thinking level for the Gemini fallback (default `minimal`) |
 | `MOCK_AI=1` | Force mock mode even with keys |
 | `FEEDBACK_FILE` | Optional file where post-call feedback is appended (JSON Lines) |
@@ -607,7 +618,7 @@ This is a test prototype, not a product, and it is not for real medical, legal o
 - **Free-tier rate limits.** Groq, Gemini and Azure are used on free tiers. Under a burst of sentences, Groq queues or rejects requests; that is where the slow 3 to 4 s translations come from. Gemini takes over when Groq fails, but a long demo can still hit daily limits.
 - **Hosting.** The server runs on the author's PC and reaches the phones through a Cloudflare tunnel. If the PC sleeps, loses its connection or the tunnel restarts, calls stop and the link may change. A real deployment needs a hosted server in a region close to the users.
 - **Egyptian Arabic speech recognition.** Azure's `ar-EG` model handles clear speech well, but fast speech, street noise, strong regional accents and English or French words inside Arabic sentences cause misheard words. The translator gets the recogniser's other guesses and the last few sentences to correct some of this, and low-confidence results trigger "please repeat", but a confident wrong transcript is translated as is.
-- **Cascade latency.** Recognition, translation and voice generation run one after the other, and the end-of-speech silence alone is 700 ms. This keeps the average under the 2 s target on a good network, but it cannot reach the sub-second, speak-while-listening feel of a single speech-to-speech model. Weak mobile networks and free-tier queueing push individual sentences above 2 s (see the P90 in [section 8](#8-performance--latency-requirements)).
+- **Cascade latency.** Recognition, translation and voice generation run one after the other, and the end-of-speech silence alone is 500 ms. The first two-phone measurement averaged about 3.4 s (see [section 8](#8-performance--latency-requirements)); the optimisations listed there aim to bring it under 2 s, but the cascade cannot reach the sub-second, speak-while-listening feel of a single speech-to-speech model. Weak mobile networks and free-tier queueing push individual sentences above 2 s (see the P90 in [section 8](#8-performance--latency-requirements)).
 - **LLM consistency.** The same sentence can get a slightly different translation or sensitive-content flag from one run to the next.
 - **Scope.** Two participants, three languages, mobile browser only. No voice cloning, call summary or personal glossary yet.
 
