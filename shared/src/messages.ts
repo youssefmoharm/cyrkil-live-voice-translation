@@ -27,10 +27,12 @@ export type AccessMode = z.infer<typeof AccessModeSchema>;
 
 /**
  * Call mode. appointment: medical or administrative appointment, with clear
- * warnings and a "request a human interpreter" button. Either person choosing
+ * warnings and a "request a human interpreter" button. customer-service: a
+ * company agent (e.g. French-speaking) serving a customer (e.g. Egyptian),
+ * with a polite register, quick replies for the agent and a human hand-over. Either person choosing
  * a mode puts the whole call in it.
  */
-export const CallModeSchema = z.enum(['standard', 'appointment']);
+export const CallModeSchema = z.enum(['standard', 'appointment', 'customer-service']);
 export type CallMode = z.infer<typeof CallModeSchema>;
 
 export const ParticipantSchema = z.object({
@@ -45,6 +47,8 @@ export const ParticipantSchema = z.object({
   carryTone: z.boolean().optional(),
   /** Optional call mode; absent means standard. */
   mode: CallModeSchema.optional(),
+  /** Customer-service mode only: which side of the counter this person is on. */
+  role: z.enum(['agent', 'customer']).optional(),
 });
 
 /** The call's mode: a non-standard mode chosen by either person wins. */

@@ -143,6 +143,9 @@ export class TranslationPipeline {
             translation: t.translation,
           })),
           ...(glossary.length ? { glossary } : {}),
+          ...(room?.mode === 'customer-service'
+            ? { serviceRole: speaker.participant.role ?? 'customer' }
+            : {}),
         },
         AbortSignal.timeout(TRANSLATE_TIMEOUT_MS),
       );

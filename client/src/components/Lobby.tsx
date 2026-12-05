@@ -129,6 +129,7 @@ export function Lobby(props: {
   const [gender, setGender] = useState<Gender>(initial.gender ?? 'male');
   const [formality, setFormality] = useState<Formality>(initial.formality ?? 'vous');
   const [mode, setMode] = useState<CallMode>(initial.mode ?? 'standard');
+  const [role, setRole] = useState<'agent' | 'customer'>(initial.role ?? 'customer');
   const [carryTone, setCarryTone] = useState(initial.carryTone ?? false);
   const [access, setAccess] = useState<AccessMode>(initial.access ?? 'standard');
   const [glossary, setGlossary] = useState<GlossaryEntry[]>(loadGlossary);
@@ -144,6 +145,7 @@ export function Lobby(props: {
     if (access !== 'standard') p.access = access;
     if (carryTone) p.carryTone = true;
     if (mode !== 'standard') p.mode = mode;
+    if (mode === 'customer-service') p.role = role;
     localStorage.setItem('cyrkil-settings', JSON.stringify(p));
     if (glossary.length) p.glossary = glossary;
     setBusy(true);
@@ -269,8 +271,48 @@ export function Lobby(props: {
                   options={[
                     { value: 'standard', label: 'Everyday' },
                     { value: 'appointment', label: 'Medical / admin' },
+                    { value: 'customer-service', label: 'Customer service' },
                   ]}
                 />
+                {mode === 'customer-service' && (
+                  <div className="animate-fade-up mt-2 flex flex-col gap-2">
+                    <Segmented
+                      value={role}
+                      onChange={setRole}
+                      options={[
+                        { value: 'agent', label: "I'm the agent" },
+                        { value: 'customer', label: "I'm the customer" },
+                      ]}
+                    />
+                    <div className="flex gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRole('agent');
+                          setLanguage('fr-FR');
+                          setFormality('vous');
+                        }}
+                        className="flex-1 rounded-xl bg-white/5 px-2 py-2 ring-1 ring-white/10 active:bg-white/10"
+                      >
+                        🇫🇷 Preset: French agent
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRole('customer');
+                          setLanguage('ar-EG');
+                        }}
+                        className="flex-1 rounded-xl bg-white/5 px-2 py-2 ring-1 ring-white/10 active:bg-white/10"
+                      >
+                        🇪🇬 Preset: Egyptian customer
+                      </button>
+                    </div>
+                    <p className="text-xs text-white/45">
+                      Polite register both ways, quick replies for the agent, and a button to hand
+                      the call to a human interpreter.
+                    </p>
+                  </div>
+                )}
                 {mode === 'appointment' && (
                   <p className="mt-1.5 text-xs text-amber-200/80">
                     Appointment mode: clear warnings for both people, every translation marked as

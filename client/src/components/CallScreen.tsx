@@ -179,6 +179,8 @@ export function CallScreen({ session }: { session: CallSession }) {
   const hasRemoteVideo = !!s.remoteStream && s.rtc === 'connected';
   const access = session.access;
   const appointment = session.mode === 'appointment';
+  const service = session.mode === 'customer-service';
+  const quickReplies = session.quickReplies;
 
   return (
     <main className="flex h-dvh flex-col bg-[#05060f] text-white">
@@ -311,6 +313,12 @@ export function CallScreen({ session }: { session: CallSession }) {
             )}
           </div>
         )}
+        {service && s.phase !== 'consent' && (
+          <p className="mb-3 rounded-2xl bg-emerald-400/10 px-3 py-2 text-xs text-emerald-100 ring-1 ring-emerald-400/25">
+            🎧 Customer service call ·{' '}
+            {quickReplies.length ? 'you are the agent' : 'you are the customer'}
+          </p>
+        )}
         {s.phase === 'waiting' && <ShareLink />}
         {s.phase === 'consent' && s.disclosure && (
           <div
@@ -370,6 +378,21 @@ export function CallScreen({ session }: { session: CallSession }) {
       <footer
         className={`${access === 'audio-only' ? '[&_button>span]:h-20 [&_button>span]:w-20' : ''} pb-safe flex flex-col gap-3 border-t border-white/5 bg-black/30 px-3 pt-3 backdrop-blur`}
       >
+        {s.phase === 'live' && quickReplies.length > 0 && (
+          <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5" aria-label="Quick replies">
+            {quickReplies.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => session.sendTyped(q)}
+                className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs ring-1 ring-white/15 active:bg-white/20"
+                dir="auto"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
         {s.phase === 'live' && (
           <form
             className="flex items-center gap-2"
@@ -414,9 +437,9 @@ export function CallScreen({ session }: { session: CallSession }) {
           >
             {s.camOn ? <CamIcon /> : <CamOffIcon />}
           </ControlButton>
-          {appointment && s.phase === 'live' && (
+          {(appointment || service) && s.phase === 'live' && (
             <ControlButton
-              label="Interpreter"
+              label={service ? 'Human' : 'Interpreter'}
               ariaLabel="Ask for a human interpreter"
               onClick={() => session.requestInterpreter()}
             >

@@ -43,6 +43,13 @@ export function buildSystemPrompt(req: TranslationRequest): string {
       'Egyptian Arabic style examples (English -> Egyptian): "What do you mean?" -> "قصدك إيه؟"; "I\'m on my way" -> "أنا في الطريق / جاي حالًا"; "No problem at all" -> "ولا يهمك"; "Can you hear me?" -> "سامعني؟"; "I need it by Monday" -> "محتاجه قبل يوم الاتنين"; "I\'ll text you" -> "هبعتلك رسالة". Use Egyptian words (عايز، دلوقتي، إزاي، فين، كده، مش، هـ for future), not MSA (أريد، الآن، كيف، أين، هكذا، ليس، سوف).',
     );
   }
+  if (req.serviceRole) {
+    rules.push(
+      req.serviceRole === 'agent'
+        ? 'This is a customer-service call. The speaker is the company agent talking to a customer: keep it polite and professional ("vous" in French, "حضرتك" in Egyptian Arabic), and keep order numbers, references and product names exactly.'
+        : 'This is a customer-service call. The speaker is the customer talking to the company agent: keep their meaning and tone (including complaints) faithfully, polite but never softened, and keep order numbers, references and product names exactly.',
+    );
+  }
   if (req.glossary?.length) {
     const lines = req.glossary.map((g) =>
       g.translation
