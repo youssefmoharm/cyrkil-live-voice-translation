@@ -1,4 +1,6 @@
 import type { CallSession, CallState } from '../call/session.ts';
+import { FileTextIcon } from './icons.tsx';
+import { Button, Callout, Spinner } from './ui.tsx';
 
 /**
  * Consented call summary. Nothing is kept until both people agree; then the
@@ -10,76 +12,99 @@ export function SummaryPanel({ s, session }: { s: CallState; session: CallSessio
   return (
     <>
       {state === 'asked-by-peer' && (
-        <div className="animate-fade-up mb-3 flex flex-col gap-2 rounded-2xl bg-white p-4 text-gray-900 shadow-xl">
-          <p className="text-xs font-semibold tracking-wider text-indigo-600 uppercase">
-            Call summary
+        <section
+          aria-labelledby="summary-ask"
+          className="animate-fade-up mb-3 flex flex-col gap-3 rounded-2xl border border-accent/40 bg-accent/10 p-4"
+        >
+          <p
+            id="summary-ask"
+            className="flex items-center gap-2 text-sm font-semibold text-accent-text"
+          >
+            <FileTextIcon className="h-4 w-4" />
+            Call summary request
           </p>
-          <p className="text-sm">
+          <p className="text-sm leading-relaxed text-fg/90">
             The other person would like a summary of this call. If you agree, what you both say from
             now on is kept in memory until the call ends, and each of you gets a summary in your own
             language. Nothing is saved after the call.
           </p>
-          <div className="flex gap-2">
-            <button
-              type="button"
+          <div className="flex flex-col gap-2 min-[400px]:flex-row">
+            <Button
+              variant="primary"
+              className="flex-1"
               onClick={() => session.summaryConsent(true)}
-              className="flex-1 rounded-xl bg-indigo-600 p-2.5 font-semibold text-white"
             >
               Agree · موافق · D'accord
-            </button>
-            <button
-              type="button"
-              onClick={() => session.summaryConsent(false)}
-              className="flex-1 rounded-xl bg-gray-100 p-2.5"
-            >
+            </Button>
+            <Button className="flex-1" onClick={() => session.summaryConsent(false)}>
               No · لا · Non
-            </button>
+            </Button>
           </div>
-        </div>
+        </section>
       )}
       {state === 'asked-by-me' && (
-        <p className="mb-3 rounded-2xl bg-white/5 px-3 py-2 text-xs text-white/70 ring-1 ring-white/10">
-          📝 Waiting for the other person to agree to a call summary…
-        </p>
+        <Callout icon={FileTextIcon} className="mb-3" role="status">
+          <span className="text-[13px] text-muted">
+            Waiting for the other person to agree to a call summary…
+          </span>
+        </Callout>
       )}
       {state === 'declined' && (
-        <p className="mb-3 rounded-2xl bg-white/5 px-3 py-2 text-xs text-white/70 ring-1 ring-white/10">
-          📝 The other person declined the summary. Nothing was kept.
-        </p>
+        <Callout icon={FileTextIcon} className="mb-3" role="status">
+          <span className="text-[13px] text-muted">
+            The other person declined the summary. Nothing was kept.
+          </span>
+        </Callout>
       )}
       {state === 'on' && (
-        <div className="mb-3 flex items-center gap-2 rounded-2xl bg-emerald-400/10 px-3 py-2 text-xs text-emerald-100 ring-1 ring-emerald-400/25">
-          <span className="flex-1">
-            📝 Summary on: both agreed. Sentences are kept in memory until the call ends.
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-ok/25 bg-ok/[0.07] p-2.5 pl-3 text-[13px]">
+          <FileTextIcon className="h-4 w-4 shrink-0 text-ok-text" />
+          <span className="min-w-0 flex-1 text-fg/90">
+            <span className="font-medium text-ok-text">Summary on.</span> Both agreed. Sentences are
+            kept in memory until the call ends.
           </span>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => session.makeSummary()}
-            className="rounded-full bg-emerald-400 px-3 py-1 font-semibold text-gray-900 disabled:opacity-50"
-          >
-            {busy ? 'Writing…' : 'Summarize'}
-          </button>
-          <button
-            type="button"
-            onClick={() => session.summaryConsent(false)}
-            className="rounded-full px-2 py-1 text-emerald-100/70"
-            aria-label="Stop the summary and forget the kept sentences"
-          >
-            Stop
-          </button>
+          <span className="flex gap-1.5">
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={busy}
+              onClick={() => session.makeSummary()}
+            >
+              {busy ? (
+                <>
+                  <Spinner className="h-3.5 w-3.5" />
+                  Writing…
+                </>
+              ) : (
+                'Summarize'
+              )}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => session.summaryConsent(false)}
+              aria-label="Stop the summary and forget the kept sentences"
+            >
+              Stop
+            </Button>
+          </span>
         </div>
       )}
-      {error && <p className="mb-3 text-xs text-amber-200">{error}</p>}
+      {error && (
+        <Callout tone="warn" className="mb-3" role="alert">
+          <span className="text-[13px]">{error}</span>
+        </Callout>
+      )}
       {text && (
-        <div className="animate-fade-up mb-3 rounded-2xl bg-white/10 p-3 ring-1 ring-white/15">
-          <p className="mb-1 text-xs font-semibold tracking-wider text-white/50 uppercase">
+        <section className="animate-fade-up mb-3 rounded-xl border border-line bg-surface p-3.5">
+          <h2 className="mb-1.5 flex items-center gap-2 text-[13px] font-medium text-muted">
+            <FileTextIcon className="h-4 w-4" />
             Call summary
-          </p>
-          <p className="text-sm whitespace-pre-line" dir="auto">
+          </h2>
+          <p className="text-sm leading-relaxed whitespace-pre-line" dir="auto">
             {text}
           </p>
-        </div>
+        </section>
       )}
     </>
   );

@@ -1,19 +1,46 @@
 import {
   type AccessMode,
   type CallMode,
+  isSupportedDirection,
   LANGUAGE_LABELS,
   LANGUAGE_NATIVE_LABELS,
   LanguageSchema,
-  NOT_FOR_EMERGENCIES,
   type Formality,
   type Gender,
   type GlossaryEntry,
   type Language,
   type Participant,
 } from '@cyrkil/shared';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { GlossaryEditor, loadGlossary, saveGlossary } from './GlossaryEditor.tsx';
-import { CheckIcon, GlobeIcon } from './icons.tsx';
+import {
+  AudioLinesIcon,
+  CamIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  LanguagesIcon,
+  LinkIcon,
+  ShieldIcon,
+  SmartphoneIcon,
+} from './icons.tsx';
+import {
+  Badge,
+  Button,
+  Callout,
+  card,
+  cx,
+  EmergencyNotice,
+  FieldLabel,
+  Hint,
+  inputClass,
+  LanguageMark,
+  LanguagePair,
+  Segmented,
+  Spinner,
+  Toggle,
+  Wordmark,
+} from './ui.tsx';
 
 const saved = (): Partial<Participant> => {
   try {
@@ -23,101 +50,178 @@ const saved = (): Partial<Participant> => {
   }
 };
 
-const FLAGS: Record<Language, string> = { 'ar-EG': '🇪🇬', 'en-US': '🇺🇸', 'fr-FR': '🇫🇷' };
+const ROOM_RE = /^[a-zA-Z0-9_-]{4,64}$/;
 
-export function EmergencyNotice({ compact = false }: { compact?: boolean }) {
+/** Accepts a full invite link or a bare room code. */
+function roomFromInput(value: string): string | null {
+  const v = value.trim();
+  if (!v) return null;
+  try {
+    const room = new URL(v).searchParams.get('room');
+    if (room) return ROOM_RE.test(room) ? room : null;
+  } catch {
+    // Not a URL: treat it as a code.
+  }
+  return ROOM_RE.test(v) ? v : null;
+}
+
+function JoinWithCode() {
+  const [value, setValue] = useState('');
+  const [error, setError] = useState<string | null>(null);
   return (
-    <p
-      role="note"
-      className={
-        compact
-          ? 'text-center text-[10px] leading-snug text-amber-200/60'
-          : 'flex gap-2 rounded-2xl border border-amber-400/25 bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-100/90'
-      }
+    <form
+      noValidate
+      className={cx(card, 'flex flex-col gap-3 p-4')}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const room = roomFromInput(value);
+        if (!room) {
+          setError('Paste the whole invite link, or a code of 4 to 64 letters and numbers.');
+          return;
+        }
+        location.href = `/?room=${encodeURIComponent(room)}`;
+      }}
     >
-      {!compact && <span aria-hidden="true">⚠️</span>}
-      <span>
-        <strong className="text-amber-200">Not for emergency calls.</strong>{' '}
-        {NOT_FOR_EMERGENCIES.replace('Do not use it for emergency calls. ', '')}
-      </span>
-    </p>
+      <label htmlFor="join-code" className="flex items-center gap-2 text-sm font-medium">
+        <LinkIcon className="h-4 w-4 text-muted" />
+        Have an invite link?
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="join-code"
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null);
+          }}
+          placeholder="Paste a link or code"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          aria-invalid={error !== null}
+          aria-describedby={error ? 'join-code-error' : undefined}
+          className={cx(inputClass, 'flex-1', error && 'border-danger/60')}
+        />
+        <Button type="submit" disabled={!value.trim()}>
+          Join
+        </Button>
+      </div>
+      {error && (
+        <p id="join-code-error" role="alert" className="text-[13px] text-danger-text">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
 
-export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
-  const box = size === 'lg' ? 'h-16 w-16 text-3xl' : 'h-10 w-10 text-lg';
-  return (
-    <div
-      className={`grid ${box} place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-sky-400 font-bold text-white shadow-lg shadow-indigo-900/50`}
-      aria-hidden="true"
-    >
-      C
-    </div>
-  );
-}
+const MODES: { href: string | null; icon: ReactNode; title: string; detail: string }[] = [
+  { href: null, icon: <CamIcon />, title: 'Video call', detail: 'Share a link' },
+  {
+    href: '/?mode=face',
+    icon: <SmartphoneIcon />,
+    title: 'Face to face',
+    detail: 'One phone, two people',
+  },
+  {
+    href: '/?mode=voice',
+    icon: <AudioLinesIcon />,
+    title: 'Voice message',
+    detail: 'Record or upload',
+  },
+];
 
-function Segmented<T extends string>(props: {
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (v: T) => void;
-}) {
+/** The three ways to use CYRKIL, side by side. This page is the video call. */
+function ModeTiles() {
   return (
-    <div className="flex rounded-2xl bg-white/5 p-1 ring-1 ring-white/10">
-      {props.options.map((o) => {
-        const active = o.value === props.value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            aria-pressed={active}
-            onClick={() => props.onChange(o.value)}
-            className={`flex-1 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-              active ? 'bg-white text-gray-900 shadow' : 'text-white/70 active:bg-white/10'
-            }`}
+    <nav aria-label="Ways to use CYRKIL" className="mt-6 grid grid-cols-3 gap-2 lg:mt-8 lg:gap-3">
+      {MODES.map((m) => {
+        const inner = (
+          <>
+            <span
+              className={cx(
+                'grid h-9 w-9 place-items-center rounded-lg border transition-colors',
+                m.href
+                  ? 'border-line bg-raised text-muted group-hover:text-fg'
+                  : 'border-accent/50 bg-accent/20 text-accent-text',
+              )}
+            >
+              {m.icon}
+            </span>
+            <span className="mt-2.5 flex items-center gap-1 text-[13px] leading-tight font-medium lg:text-sm">
+              {m.title}
+              {m.href && (
+                <ChevronRightIcon className="hidden h-3.5 w-3.5 text-subtle transition-transform group-hover:translate-x-0.5 min-[400px]:block" />
+              )}
+            </span>
+            <span className="mt-0.5 text-xs leading-snug text-subtle">{m.detail}</span>
+          </>
+        );
+        const box = 'group flex min-w-0 flex-col rounded-xl border p-3 transition-colors lg:p-4';
+        return m.href ? (
+          <a
+            key={m.title}
+            href={m.href}
+            className={cx(box, 'border-line bg-surface hover:border-line-strong hover:bg-raised')}
           >
-            {o.label}
-          </button>
+            {inner}
+          </a>
+        ) : (
+          <div
+            key={m.title}
+            aria-current="page"
+            className={cx(box, 'border-accent/45 bg-accent/10')}
+          >
+            {inner}
+          </div>
         );
       })}
-    </div>
+    </nav>
   );
 }
 
-export function Toggle(props: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-  hint: string;
-}) {
+/** Facts about the product that hold for every call. */
+const TRUST = ['Works in the browser', 'No account needed', 'Live captions for both'] as const;
+
+/** What a call looks like: each line in the listener's language, with the original under it. */
+function ExampleConversation() {
   return (
-    <label className="flex cursor-pointer items-start gap-3">
-      <input
-        type="checkbox"
-        checked={props.checked}
-        onChange={(e) => props.onChange(e.target.checked)}
-        className="peer sr-only"
-      />
-      <span
-        aria-hidden="true"
-        className="mt-0.5 flex h-6 w-11 shrink-0 items-center rounded-full bg-white/15 p-0.5 transition peer-checked:bg-indigo-500 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-300 [&>span]:transition peer-checked:[&>span]:translate-x-5"
-      >
-        <span className="h-5 w-5 rounded-full bg-white shadow" />
-      </span>
-      <span className="flex flex-col">
-        <span className="text-sm font-medium">{props.label}</span>
-        <span className="text-xs text-white/45">{props.hint}</span>
-      </span>
-    </label>
+    <section aria-labelledby="example-title" className={cx(card, 'flex flex-col gap-3 p-4')}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="example-title" className="text-[13px] font-medium text-muted">
+          What you see during a call
+        </h2>
+        <Badge>Example</Badge>
+      </div>
+      <ol className="flex flex-col gap-2" aria-label="Example captions">
+        <li className="flex max-w-[88%] flex-col gap-1 self-start rounded-2xl rounded-bl-md border border-line bg-raised px-3.5 py-2.5">
+          <span className="text-[11px] font-medium text-subtle">Them · EN</span>
+          <span className="text-[15px] leading-snug font-medium" dir="rtl" lang="ar-EG">
+            ممكن نتقابل الساعة خمسة؟
+          </span>
+          <span className="text-[13px] leading-snug text-subtle" lang="en">
+            Can we meet at five?
+          </span>
+        </li>
+        <li className="flex max-w-[88%] flex-col gap-1 self-end rounded-2xl rounded-br-md border border-accent/30 bg-accent/[0.14] px-3.5 py-2.5">
+          <span className="text-[11px] font-medium text-subtle">You · AR</span>
+          <span className="text-[15px] leading-snug" dir="rtl" lang="ar-EG">
+            أيوه، خمسة تمام
+          </span>
+          <span className="text-[13px] leading-snug text-muted" lang="en">
+            <span className="text-subtle">They hear: </span>Yes, five works.
+          </span>
+        </li>
+      </ol>
+    </section>
   );
 }
 
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <legend className="mb-2 text-xs font-semibold tracking-wider text-white/50 uppercase">
-      {children}
-    </legend>
-  );
-}
+const STEPS = [
+  ['Choose your language', 'Egyptian Arabic, English or French.'],
+  ['Share the link', 'The other person opens it on their phone and picks their own language.'],
+  ['Just talk', 'Each of you hears the other in your own language, with live captions.'],
+] as const;
 
 export function Lobby(props: {
   invited: boolean;
@@ -134,6 +238,10 @@ export function Lobby(props: {
   const [access, setAccess] = useState<AccessMode>(initial.access ?? 'standard');
   const [glossary, setGlossary] = useState<GlossaryEntry[]>(loadGlossary);
   const [busy, setBusy] = useState(false);
+  // The languages the other person can speak, given mine.
+  const partners = LanguageSchema.options.filter(
+    (l) => l !== language && isSupportedDirection(language, l),
+  );
 
   function updateGlossary(list: GlossaryEntry[]) {
     setGlossary(list);
@@ -154,279 +262,329 @@ export function Lobby(props: {
   }
 
   return (
-    <main className="bg-app min-h-dvh text-white">
-      <div className="pt-safe mx-auto flex min-h-dvh max-w-md flex-col px-5">
-        <header className="flex items-center gap-3 pt-4">
-          <Logo />
-          <div>
-            <p className="text-lg leading-tight font-semibold tracking-tight">CYRKIL</p>
-            <p className="text-xs text-white/50">Live voice translation</p>
-          </div>
+    <main className="bg-app min-h-dvh">
+      <div className="pt-safe mx-auto w-full max-w-md px-5 lg:max-w-5xl lg:px-8">
+        <header className="flex items-center justify-between gap-3 py-4">
+          <Wordmark />
+          <a
+            href="/?mode=privacy"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted transition-colors hover:bg-white/5 hover:text-fg"
+          >
+            <ShieldIcon className="h-4 w-4" />
+            Privacy
+          </a>
         </header>
 
-        <section className="animate-fade-up mt-8">
-          {props.invited && (
-            <span className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-medium text-emerald-300 ring-1 ring-emerald-400/30">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              You've been invited to a call
-            </span>
+        <div
+          className={cx(
+            // Room for the pinned action bar (taller when it shows an error).
+            props.error ? 'pb-80' : 'pb-52',
+            'lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-x-16 lg:pt-10 lg:pb-16',
           )}
-          <h1 className="text-3xl leading-tight font-semibold tracking-tight">
-            {props.invited ? 'Join the call in your own language' : 'Talk face to face,'}
-            {!props.invited && (
-              <span className="block bg-gradient-to-r from-indigo-300 to-sky-300 bg-clip-text text-transparent">
-                each in your own language.
-              </span>
+        >
+          {/* Introduction */}
+          <section className="animate-fade-up pt-6 lg:pt-0">
+            {props.invited ? (
+              <Badge tone="ok" className="mb-4">
+                <span className="h-1.5 w-1.5 rounded-full bg-ok" aria-hidden="true" />
+                You've been invited to a call
+              </Badge>
+            ) : (
+              <Badge tone="neutral" className="mb-4">
+                <LanguagesIcon className="h-3.5 w-3.5" />
+                Egyptian Arabic · English · French
+              </Badge>
             )}
-          </h1>
-          <p className="mt-2 text-sm text-white/60">
-            A video call where everything you say is translated and spoken to the other person.
-          </p>
-        </section>
-
-        <div className="mt-8 flex flex-col gap-6 pb-40">
-          <fieldset>
-            <SectionLabel>I speak</SectionLabel>
-            <div className="flex flex-col gap-2" role="radiogroup">
-              {LanguageSchema.options.map((code) => {
-                const active = language === code;
-                return (
-                  <button
-                    key={code}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setLanguage(code)}
-                    className={`flex items-center gap-3 rounded-2xl p-3.5 text-left ring-1 transition ${
-                      active
-                        ? 'bg-indigo-500/20 ring-2 ring-indigo-400'
-                        : 'bg-white/5 ring-white/10 active:bg-white/10'
-                    }`}
-                  >
-                    <span className="text-2xl" aria-hidden="true">
-                      {FLAGS[code]}
-                    </span>
-                    <span className="flex-1">
-                      <span className="block text-base font-medium" dir="auto">
-                        {LANGUAGE_NATIVE_LABELS[code]}
-                      </span>
-                      <span className="block text-xs text-white/50">{LANGUAGE_LABELS[code]}</span>
-                    </span>
-                    <span
-                      className={`grid h-6 w-6 place-items-center rounded-full transition ${
-                        active ? 'bg-indigo-500 text-white' : 'ring-1 ring-white/25'
-                      }`}
-                    >
-                      {active && <CheckIcon className="h-4 w-4" />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-
-          <fieldset>
-            <SectionLabel>I am</SectionLabel>
-            <Segmented
-              value={gender}
-              onChange={setGender}
-              options={[
-                { value: 'male', label: 'Male · راجل' },
-                { value: 'female', label: 'Female · ست' },
-              ]}
-            />
-            <p className="mt-1.5 text-xs text-white/40">
-              So Arabic addressed to you uses the right grammar.
+            <h1 className="text-[28px] leading-[1.15] font-semibold tracking-tight text-balance lg:text-5xl lg:leading-[1.08]">
+              {props.invited ? (
+                'Join the call in your own language'
+              ) : (
+                <>
+                  Talk face to face,
+                  <span className="block text-muted">each in your own language.</span>
+                </>
+              )}
+            </h1>
+            <p className="mt-3 max-w-prose text-[15px] leading-relaxed text-muted lg:mt-5 lg:text-lg">
+              {props.invited
+                ? 'Choose the language you speak. The other person has already chosen theirs. Everything you say is translated and spoken to them.'
+                : 'A video call where everything you say is translated and spoken to the other person, with live captions for both of you.'}
             </p>
-          </fieldset>
+            <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-muted lg:mt-6">
+              {TRUST.map((t) => (
+                <li key={t} className="inline-flex items-center gap-1.5">
+                  <CheckIcon className="h-3.5 w-3.5 text-ok-text" />
+                  {t}
+                </li>
+              ))}
+            </ul>
+            {!props.invited && <ModeTiles />}
+          </section>
 
-          {language === 'fr-FR' && (
-            <fieldset className="animate-fade-up">
-              <SectionLabel>On s'adresse à moi en…</SectionLabel>
+          {/* Your settings: right column on large screens */}
+          <section
+            aria-label="Your settings"
+            className="mt-8 flex flex-col gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:rounded-2xl lg:border lg:border-line lg:bg-surface/80 lg:p-6"
+          >
+            <fieldset>
+              <FieldLabel>I speak</FieldLabel>
+              <div className="flex flex-col gap-2" role="radiogroup" aria-label="I speak">
+                {LanguageSchema.options.map((code) => {
+                  const active = language === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setLanguage(code)}
+                      className={cx(
+                        'flex items-center gap-3 rounded-xl border p-3 text-left transition-colors',
+                        active
+                          ? 'border-accent/70 bg-accent/10'
+                          : 'border-line bg-surface hover:border-line-strong hover:bg-raised',
+                      )}
+                    >
+                      <LanguageMark code={code} active={active} />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-[15px] font-medium" dir="auto">
+                          {LANGUAGE_NATIVE_LABELS[code]}
+                        </span>
+                        <span className="text-[13px] text-subtle">{LANGUAGE_LABELS[code]}</span>
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={cx(
+                          'grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors',
+                          active ? 'border-accent bg-accent text-white' : 'border-line-strong',
+                        )}
+                      >
+                        {active && <CheckIcon className="h-3.5 w-3.5" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                className="mt-3 flex items-center gap-3 rounded-xl border border-line bg-white/[0.02] px-3 py-2.5"
+                aria-live="polite"
+              >
+                <LanguagePair
+                  from={language}
+                  to={partners}
+                  label={`Translated between ${LANGUAGE_LABELS[language]} and ${partners.map((l) => LANGUAGE_LABELS[l]).join(' or ')}`}
+                />
+                <p className="min-w-0 text-[13px] leading-snug text-muted">
+                  {props.invited ? 'Translated to and from ' : 'They can speak '}
+                  <span className="text-fg">
+                    {partners.map((l) => LANGUAGE_LABELS[l]).join(' or ')}
+                  </span>
+                  {props.invited ? '.' : '. They choose when they open your link.'}
+                </p>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <FieldLabel>I am</FieldLabel>
               <Segmented
-                value={formality}
-                onChange={setFormality}
+                label="I am"
+                value={gender}
+                onChange={setGender}
                 options={[
-                  { value: 'vous', label: 'vous' },
-                  { value: 'tu', label: 'tu' },
+                  { value: 'male', label: 'Male · راجل' },
+                  { value: 'female', label: 'Female · ست' },
                 ]}
               />
+              <Hint>So Arabic addressed to you uses the right grammar.</Hint>
             </fieldset>
-          )}
 
-          <details className="group rounded-2xl bg-white/5 ring-1 ring-white/10">
-            <summary className="flex cursor-pointer list-none items-center justify-between p-3.5 text-sm font-medium">
-              <span>
-                More options{' '}
-                <span className="font-normal text-white/40">(optional, all off by default)</span>
-              </span>
-              <span className="text-white/40 transition group-open:rotate-180">▾</span>
-            </summary>
-            <div className="flex flex-col gap-5 px-3.5 pb-4">
-              <fieldset className="min-w-0">
-                <SectionLabel>Call type</SectionLabel>
+            {language === 'fr-FR' && (
+              <fieldset className="animate-fade-up">
+                <FieldLabel>On s'adresse à moi en…</FieldLabel>
                 <Segmented
-                  value={mode}
-                  onChange={setMode}
+                  label="On s'adresse à moi en"
+                  value={formality}
+                  onChange={setFormality}
                   options={[
-                    { value: 'standard', label: 'Everyday' },
-                    { value: 'appointment', label: 'Medical / admin' },
-                    { value: 'customer-service', label: 'Customer service' },
+                    { value: 'vous', label: 'vous' },
+                    { value: 'tu', label: 'tu' },
                   ]}
                 />
-                {mode === 'customer-service' && (
-                  <div className="animate-fade-up mt-2 flex flex-col gap-2">
-                    <Segmented
-                      value={role}
-                      onChange={setRole}
-                      options={[
-                        { value: 'agent', label: "I'm the agent" },
-                        { value: 'customer', label: "I'm the customer" },
-                      ]}
-                    />
-                    <div className="flex gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRole('agent');
-                          setLanguage('fr-FR');
-                          setFormality('vous');
-                        }}
-                        className="flex-1 rounded-xl bg-white/5 px-2 py-2 ring-1 ring-white/10 active:bg-white/10"
-                      >
-                        🇫🇷 Preset: French agent
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRole('customer');
-                          setLanguage('ar-EG');
-                        }}
-                        className="flex-1 rounded-xl bg-white/5 px-2 py-2 ring-1 ring-white/10 active:bg-white/10"
-                      >
-                        🇪🇬 Preset: Egyptian customer
-                      </button>
-                    </div>
-                    <p className="text-xs text-white/45">
-                      Polite register both ways, quick replies for the agent, and a button to hand
-                      the call to a human interpreter.
-                    </p>
-                  </div>
-                )}
-                {mode === 'appointment' && (
-                  <p className="mt-1.5 text-xs text-amber-200/80">
-                    Appointment mode: clear warnings for both people, every translation marked as
-                    automatic, and a button to ask for a human interpreter.
-                  </p>
-                )}
               </fieldset>
-
-              <Toggle
-                checked={carryTone}
-                onChange={setCarryTone}
-                label="Carry over my tone"
-                hint="Questions, surprise and urgency are heard in the translated voice."
-              />
-
-              <fieldset className="min-w-0">
-                <SectionLabel>Accessibility</SectionLabel>
-                <Segmented
-                  value={access}
-                  onChange={setAccess}
-                  options={[
-                    { value: 'standard', label: 'Standard' },
-                    { value: 'text-only', label: 'Text only' },
-                    { value: 'audio-only', label: 'Audio only' },
-                  ]}
-                />
-                <p className="mt-1.5 text-xs text-white/40">
-                  {access === 'text-only'
-                    ? 'For hearing loss: large captions and a vibration for each new one, no translated voice.'
-                    : access === 'audio-only'
-                      ? 'For low vision: no video, large buttons, and every translation is spoken, with a spoken warning when one needs checking.'
-                      : 'Captions and translated voice (the normal call).'}
-                </p>
-              </fieldset>
-
-              <fieldset className="min-w-0">
-                <SectionLabel>
-                  My glossary{glossary.length ? ` · ${glossary.length}` : ''}
-                </SectionLabel>
-                <GlossaryEditor value={glossary} onChange={updateGlossary} />
-              </fieldset>
-            </div>
-          </details>
-
-          {!props.invited && (
-            <a
-              href="/?mode=face"
-              className="flex items-center gap-3 rounded-2xl bg-white/5 p-3.5 ring-1 ring-white/10 active:bg-white/10"
-            >
-              <span className="text-2xl" aria-hidden="true">
-                📱
-              </span>
-              <span className="flex-1">
-                <span className="block text-sm font-medium">Face-to-face mode</span>
-                <span className="block text-xs text-white/50">
-                  One phone on the table between two people
-                </span>
-              </span>
-              <span className="text-white/40">›</span>
-            </a>
-          )}
-          {!props.invited && (
-            <a
-              href="/?mode=voice"
-              className="-mt-3 flex items-center gap-3 rounded-2xl bg-white/5 p-3.5 ring-1 ring-white/10 active:bg-white/10"
-            >
-              <span className="text-2xl" aria-hidden="true">
-                🎙️
-              </span>
-              <span className="flex-1">
-                <span className="block text-sm font-medium">Translate a voice message</span>
-                <span className="block text-xs text-white/50">
-                  Record one, or upload a WhatsApp voice note
-                </span>
-              </span>
-              <span className="text-white/40">›</span>
-            </a>
-          )}
-
-          <EmergencyNotice />
-          <a href="/?mode=privacy" className="-mt-3 text-center text-xs text-white/45 underline">
-            🔒 Privacy dashboard: what is kept and what is deleted
-          </a>
-        </div>
-      </div>
-
-      <div className="pb-safe fixed inset-x-0 bottom-0 bg-gradient-to-t from-[#05060f] via-[#05060f]/95 to-transparent px-5 pt-8">
-        <div className="mx-auto flex max-w-md flex-col gap-2">
-          {props.error && (
-            <p
-              role="alert"
-              className="rounded-xl bg-red-500/15 p-3 text-sm text-red-200 ring-1 ring-red-400/30"
-            >
-              {props.error}
-            </p>
-          )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={submit}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-500 p-4 text-lg font-semibold shadow-lg shadow-indigo-900/40 transition active:scale-[0.98] disabled:opacity-60"
-          >
-            {busy ? (
-              <>
-                <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                Starting…
-              </>
-            ) : (
-              <>
-                <GlobeIcon className="h-5 w-5" />
-                {props.invited ? 'Join the call' : 'Start a call'}
-              </>
             )}
-          </button>
+
+            <details className={cx(card, 'group')}>
+              <summary className="flex min-h-12 list-none items-center justify-between gap-3 px-4 text-sm font-medium select-none [&::-webkit-details-marker]:hidden">
+                <span>
+                  More options{' '}
+                  <span className="font-normal text-subtle">
+                    (optional{glossary.length ? `, glossary: ${glossary.length}` : ''})
+                  </span>
+                </span>
+                <ChevronDownIcon className="h-4 w-4 text-subtle transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="flex flex-col gap-6 border-t border-line px-4 pt-4 pb-5">
+                <fieldset className="min-w-0">
+                  <FieldLabel>Call type</FieldLabel>
+                  <Segmented
+                    label="Call type"
+                    value={mode}
+                    onChange={setMode}
+                    options={[
+                      { value: 'standard', label: 'Everyday' },
+                      { value: 'appointment', label: 'Medical / admin' },
+                      { value: 'customer-service', label: 'Customer service' },
+                    ]}
+                  />
+                  {mode === 'customer-service' && (
+                    <div className="animate-fade-up mt-3 flex flex-col gap-2">
+                      <Segmented
+                        label="My role"
+                        value={role}
+                        onChange={setRole}
+                        options={[
+                          { value: 'agent', label: "I'm the agent" },
+                          { value: 'customer', label: "I'm the customer" },
+                        ]}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => {
+                            setRole('agent');
+                            setLanguage('fr-FR');
+                            setFormality('vous');
+                          }}
+                        >
+                          Preset: French agent
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => {
+                            setRole('customer');
+                            setLanguage('ar-EG');
+                          }}
+                        >
+                          Preset: Egyptian customer
+                        </Button>
+                      </div>
+                      <Hint>
+                        Polite register both ways, quick replies for the agent, and a button to hand
+                        the call to a human interpreter.
+                      </Hint>
+                    </div>
+                  )}
+                  {mode === 'appointment' && (
+                    <Callout tone="warn" className="animate-fade-up mt-3">
+                      <span className="text-[13px]">
+                        Appointment mode: clear warnings for both people, every translation marked
+                        as automatic, and a button to ask for a human interpreter.
+                      </span>
+                    </Callout>
+                  )}
+                </fieldset>
+
+                <Toggle
+                  checked={carryTone}
+                  onChange={setCarryTone}
+                  label="Carry over my tone"
+                  hint="Questions, surprise and urgency are heard in the translated voice."
+                />
+
+                <fieldset className="min-w-0">
+                  <FieldLabel>Accessibility</FieldLabel>
+                  <Segmented
+                    label="Accessibility"
+                    value={access}
+                    onChange={setAccess}
+                    options={[
+                      { value: 'standard', label: 'Standard' },
+                      { value: 'text-only', label: 'Text only' },
+                      { value: 'audio-only', label: 'Audio only' },
+                    ]}
+                  />
+                  <Hint>
+                    {access === 'text-only'
+                      ? 'For hearing loss: large captions and a vibration for each new one, no translated voice.'
+                      : access === 'audio-only'
+                        ? 'For low vision: no video, large buttons, and every translation is spoken, with a spoken warning when one needs checking.'
+                        : 'Captions and translated voice (the normal call).'}
+                  </Hint>
+                </fieldset>
+
+                <fieldset className="min-w-0">
+                  <FieldLabel>
+                    My glossary{glossary.length ? ` · ${glossary.length}` : ''}
+                  </FieldLabel>
+                  <GlossaryEditor value={glossary} onChange={updateGlossary} />
+                </fieldset>
+              </div>
+            </details>
+
+            {/* Primary action: pinned to the bottom on phones, inline on large screens */}
+            <div className="pb-safe fixed inset-x-0 bottom-0 z-20 bg-linear-to-t from-canvas from-60% to-transparent px-5 pt-8 lg:static lg:bg-none lg:p-0">
+              <div className="mx-auto flex max-w-md flex-col gap-2.5 lg:max-w-none">
+                {props.error && (
+                  <Callout tone="danger" role="alert">
+                    {props.error}
+                  </Callout>
+                )}
+                <Button
+                  variant="primary"
+                  size="lg"
+                  disabled={busy}
+                  onClick={submit}
+                  className="w-full"
+                >
+                  {busy ? (
+                    <>
+                      <Spinner />
+                      Waiting for camera and microphone…
+                    </>
+                  ) : props.invited ? (
+                    'Join the call'
+                  ) : (
+                    'Start a call'
+                  )}
+                </Button>
+                <p className="text-center text-xs text-subtle">
+                  Your browser will ask to use your camera and microphone.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Everything secondary: left column on large screens */}
+          <div className="mt-10 flex flex-col gap-8 lg:col-start-1 lg:row-start-2 lg:mt-12">
+            {!props.invited && (
+              <section aria-labelledby="how-title">
+                <h2 id="how-title" className="mb-3 text-[13px] font-medium text-muted">
+                  How it works
+                </h2>
+                <ol className="flex flex-col gap-3">
+                  {STEPS.map(([title, detail], i) => (
+                    <li key={title} className="flex gap-3">
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line-strong text-xs font-medium text-muted tabular-nums">
+                        {i + 1}
+                      </span>
+                      <span className="text-sm leading-6">
+                        <span className="font-medium">{title}.</span>{' '}
+                        <span className="text-muted">{detail}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+
+            {!props.invited && <ExampleConversation />}
+
+            {!props.invited && <JoinWithCode />}
+
+            <EmergencyNotice />
+          </div>
         </div>
       </div>
     </main>

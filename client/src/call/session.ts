@@ -646,6 +646,11 @@ export class CallSession {
     return this.me.access ?? 'standard';
   }
 
+  /** The language this person speaks (for the call screen's language pair). */
+  get language(): Language {
+    return this.me.language;
+  }
+
   /** Note shown on sensitive captions, in this person's own language. */
   get sensitiveNote(): string {
     return AUTOMATIC_TRANSLATION_NOTE[this.me.language];
