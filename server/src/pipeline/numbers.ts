@@ -265,10 +265,14 @@ function tokenize(text: string): Tok[] {
  * Returns the numbers in `text` as digit strings. Spoken compounds joined by
  * "و" are summed ("ميتين وخمسين" -> "250"); runs of single digits are read as
  * one digit string, as in phone numbers ("صفر واحد صفر" -> "010"). Digit
- * groups separated only by spaces or hyphens are joined ("010 2345" -> "0102345").
+ * groups separated only by spaces or hyphens are joined ("010 2345" -> "0102345"),
+ * including the no-break and thin spaces French typography puts in numbers.
  */
 export function extractNumbers(text: string): string[] {
-  const merged = normalizeDigits(text).replace(/(\d)[ -](?=\d)/g, '$1');
+  const merged = normalizeDigits(text).replace(
+    /(\d)[ \u00a0\u2007-\u200a\u202f\u2010-\u2012-](?=\d)/g,
+    '$1',
+  );
   const toks = tokenize(merged);
   const out: string[] = [];
   let i = 0;

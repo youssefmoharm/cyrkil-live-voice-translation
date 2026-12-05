@@ -35,7 +35,17 @@ export function createTranslator(config: Config): { translator: Translator; labe
     ? new GeminiTranslator(config.geminiApiKey, config.geminiModel, config.geminiThinking)
     : null;
   type Option = { t: Translator; l: string };
-  const groqOpt: Option | null = groq && { t: groq, l: `groq:${config.groqModel}` };
+  // A second Groq model has its own rate limits, and answers faster than Gemini.
+  const groqBackup =
+    groq && config.groqFallbackModel && config.groqFallbackModel !== config.groqModel
+      ? new GroqTranslator(config.groqApiKey!, config.groqFallbackModel)
+      : null;
+  const groqOpt: Option | null = groq && {
+    t: groqBackup ? new FallbackTranslator([groq, groqBackup]) : groq,
+    l: groqBackup
+      ? `groq:${config.groqModel} → fallback groq:${config.groqFallbackModel}`
+      : `groq:${config.groqModel}`,
+  };
   const geminiOpt: Option | null = gemini && { t: gemini, l: `gemini:${config.geminiModel}` };
   const ordered =
     config.translationProvider === 'gemini' ? [geminiOpt, groqOpt] : [groqOpt, geminiOpt];

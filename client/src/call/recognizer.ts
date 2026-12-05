@@ -135,11 +135,11 @@ async function fetchToken(): Promise<{ token: string; region: string; silenceMs?
 export class Recognizer {
   private recognizer: sdk.SpeechRecognizer | null = null;
   private sessionStartedAt = 0;
-  /**
-   * Wall-clock time (ms) that matches audio offset 0, measured from this
-   * utterance's interim results. See audioToWallClock().
-   */
-  private utteranceAnchor: number | null = null;
+  /** Clock-drift tracking from interim results. See noteAudioPosition(). */
+  private firstPartialAt: number | null = null;
+  private baselineAnchor: number | null = null;
+  private recentAnchors: { at: number; anchor: number }[] = [];
+  private drift = 0;
   private tokenTimer: number | null = null;
   private readonly stream: MediaStream;
   private readonly language: Language;
@@ -158,10 +158,10 @@ export class Recognizer {
     config.speechRecognitionLanguage = this.language;
     config.outputFormat = sdk.OutputFormat.Detailed; // gives a confidence score
     // Pause that ends a sentence. Too short cuts sentences in half (worse
-    // translations); too long adds delay. Server setting, default 500 ms.
+    // translations); too long adds delay. Server setting, default 400 ms.
     config.setProperty(
       sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs,
-      String(silenceMs ?? 500),
+      String(silenceMs ?? 400),
     );
     config.setProfanity(sdk.ProfanityOption.Raw);
 
@@ -173,7 +173,8 @@ export class Recognizer {
     PHRASES[this.language].forEach((p) => phrases.addPhrase(p));
 
     rec.sessionStarted = () => {
-      this.sessionStartedAt = Date.now();
+      // Only the first session: later reconnects show up as drift instead.
+      if (!this.sessionStartedAt) this.sessionStartedAt = Date.now();
     };
     rec.recognizing = (_s, e) => {
       this.noteAudioPosition(e.result.offset + e.result.duration);
@@ -201,7 +202,6 @@ export class Recognizer {
       const recognizedAt = Date.now();
       const start = this.audioToWallClock(r.offset);
       const end = Math.min(this.audioToWallClock(r.offset + r.duration), recognizedAt);
-      this.utteranceAnchor = null; // the next sentence measures afresh
       this.handlers.onUtterance({
         text: r.text.trim(),
         alternatives,
@@ -232,24 +232,37 @@ export class Recognizer {
 
   /**
    * Called on every interim result, with how far into the audio it reaches.
-   * The SDK's audio clock drifts from the phone's real clock (its 128-sample
-   * resampler rounds every block, about 1% on many phones), so offsets counted
-   * from the session start fall further behind as a call goes on: in the first
-   * two-phone test the measured recognition time grew from 0.7 s to 2.6 s in a
-   * few minutes. Re-anchoring on each sentence's own interim results keeps the
-   * error to that one sentence. The earliest-arriving interim result is the
-   * best anchor (least network delay), so the smallest value is kept.
+   *
+   * The SDK's audio clock drifts from the phone's real clock (its resampler
+   * rounds every 128-sample block), so offsets counted from the session start
+   * fall further behind as a call goes on: in the first two-phone test the
+   * recognition stage seemed to grow from 0.7 s to 2.6 s in a few minutes.
+   *
+   * Each interim result gives "wall clock now minus audio position", which is
+   * the audio-to-wall-clock anchor plus that result's delivery delay. Interim
+   * results arrive a few hundred ms after the audio they cover, so using that
+   * value directly times the end of speech too late (asrMs then read near 0).
+   * Instead, only its change is used: the lowest value in the first 20 s is
+   * the baseline, the lowest value in the last 20 s is the current one, and
+   * the difference is the drift. The constant delivery delay cancels out.
    */
   private noteAudioPosition(audioTicks: number): void {
-    const anchor = Date.now() - audioTicks / TICKS_PER_MS;
-    if (this.utteranceAnchor === null || anchor < this.utteranceAnchor)
-      this.utteranceAnchor = anchor;
+    const now = Date.now();
+    const anchor = now - audioTicks / TICKS_PER_MS;
+    this.firstPartialAt ??= now;
+    if (now - this.firstPartialAt < 20_000)
+      this.baselineAnchor = Math.min(this.baselineAnchor ?? anchor, anchor);
+    this.recentAnchors = [
+      ...this.recentAnchors.filter((x) => now - x.at < 20_000),
+      { at: now, anchor },
+    ];
+    const current = Math.min(...this.recentAnchors.map((x) => x.anchor));
+    this.drift = current - (this.baselineAnchor ?? current);
   }
 
-  /** Audio offset (SDK ticks) to local wall-clock ms. */
+  /** Audio offset (SDK ticks) to local wall-clock ms, corrected for drift. */
   private audioToWallClock(audioTicks: number): number {
-    const base = this.utteranceAnchor ?? this.sessionStartedAt;
-    return base + audioTicks / TICKS_PER_MS;
+    return this.sessionStartedAt + this.drift + audioTicks / TICKS_PER_MS;
   }
 
   stop(): void {

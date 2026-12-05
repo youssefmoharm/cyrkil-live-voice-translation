@@ -8,8 +8,53 @@
 export interface Clip {
   id: string;
   audioBase64: string | null;
+  /** Streamed MP3 arriving in pieces; used instead of audioBase64. */
+  stream?: AudioChunks;
   onStart?: () => void;
 }
+
+/** MP3 pieces of one translation, filled in as they arrive from the server. */
+export class AudioChunks {
+  readonly chunks: Uint8Array<ArrayBuffer>[] = [];
+  done = false;
+  private listener: (() => void) | null = null;
+
+  push(base64: string, last: boolean): void {
+    if (base64) {
+      const bin = atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      this.chunks.push(bytes);
+    }
+    if (last) this.done = true;
+    this.listener?.();
+  }
+
+  onChange(fn: (() => void) | null): void {
+    this.listener = fn;
+  }
+}
+
+type MediaSourceCtor = typeof MediaSource;
+
+/** MediaSource (or Safari's ManagedMediaSource) when it can play MP3, else null. */
+function mp3MediaSource(): MediaSourceCtor | null {
+  const w = window as unknown as {
+    ManagedMediaSource?: MediaSourceCtor;
+    MediaSource?: MediaSourceCtor;
+  };
+  for (const Ctor of [w.MediaSource, w.ManagedMediaSource]) {
+    try {
+      if (Ctor && Ctor.isTypeSupported('audio/mpeg')) return Ctor;
+    } catch {
+      /* try the next one */
+    }
+  }
+  return null;
+}
+
+// A clip that never ends (lost connection mid-stream) must not block the queue.
+const CLIP_TIMEOUT_MS = 45_000;
 
 // 0.1 s of silence as a WAV data URI, played on the Join tap to unlock audio.
 function silentWav(): string {
@@ -41,6 +86,9 @@ export class TranslationPlayer {
   private remote: HTMLMediaElement | null = null;
   private canSetVolume = true;
   private currentStartedAt = 0;
+  private objectUrl: string | null = null;
+  private watchdog: number | null = null;
+  private onPlaying: (() => void) | null = null;
   // Recent playback windows on this phone, used to drop speech that the mic
   // picked up from our own speaker (echo) instead of translating it again.
   private windows: { start: number; end: number }[] = [];
@@ -103,21 +151,103 @@ export class TranslationPlayer {
     this.current = clip;
     this.currentStartedAt = Date.now();
     this.onChange(true);
-    if (!clip.audioBase64) {
+    if (!clip.audioBase64 && !clip.stream) {
       // No audio (mock mode or TTS failure): captions only.
       clip.onStart?.();
       this.finish();
       return;
     }
     this.duck(true);
+    this.watchdog = window.setTimeout(() => this.skipCurrent(), CLIP_TIMEOUT_MS);
+    this.onPlaying = () => clip.onStart?.();
+    this.audio.addEventListener('playing', this.onPlaying, { once: true });
+    if (clip.stream) {
+      this.playStream(clip.stream);
+      return;
+    }
     this.audio.src = `data:audio/mpeg;base64,${clip.audioBase64}`;
-    this.audio.addEventListener('playing', () => clip.onStart?.(), { once: true });
     this.audio.play().catch(() => this.finish());
+  }
+
+  /**
+   * Streamed clip: with MediaSource, playback starts on the first chunk and
+   * later chunks are appended as they arrive. Without it (older phones), the
+   * whole MP3 is collected first and played as before.
+   */
+  private playStream(stream: AudioChunks): void {
+    const Source = mp3MediaSource();
+    if (!Source) {
+      const playWhole = () => {
+        if (!stream.done) return;
+        stream.onChange(null);
+        if (stream.chunks.length === 0) return this.finish();
+        this.setObjectUrl(URL.createObjectURL(new Blob(stream.chunks, { type: 'audio/mpeg' })));
+        this.audio.play().catch(() => this.finish());
+      };
+      stream.onChange(playWhole);
+      playWhole();
+      return;
+    }
+
+    const ms = new Source();
+    // Safari's ManagedMediaSource only plays when remote playback is off.
+    (this.audio as HTMLAudioElement & { disableRemotePlayback: boolean }).disableRemotePlayback =
+      true;
+    this.setObjectUrl(URL.createObjectURL(ms));
+    ms.addEventListener(
+      'sourceopen',
+      () => {
+        let buffer: SourceBuffer;
+        try {
+          buffer = ms.addSourceBuffer('audio/mpeg');
+        } catch {
+          return this.finish();
+        }
+        let next = 0;
+        const feed = () => {
+          if (ms.readyState !== 'open' || buffer.updating) return;
+          try {
+            if (next < stream.chunks.length) buffer.appendBuffer(stream.chunks[next++]!);
+            else if (stream.done) {
+              stream.onChange(null);
+              if (next === 0)
+                this.finish(); // nothing to play
+              else ms.endOfStream(); // lets 'ended' fire after the last chunk
+            }
+          } catch {
+            this.finish();
+          }
+        };
+        buffer.addEventListener('updateend', feed);
+        stream.onChange(feed);
+        feed();
+      },
+      { once: true },
+    );
+    this.audio.play().catch(() => this.finish());
+  }
+
+  private setObjectUrl(url: string | null): void {
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    this.objectUrl = url;
+    if (url) this.audio.src = url;
+  }
+
+  private skipCurrent(): void {
+    this.audio.pause();
+    this.finish();
   }
 
   private finish(): void {
     if (!this.current) return;
+    this.current.stream?.onChange(null);
+    // A clip that never started must not report the next clip's start as its own.
+    if (this.onPlaying) this.audio.removeEventListener('playing', this.onPlaying);
+    this.onPlaying = null;
     this.current = null;
+    if (this.watchdog !== null) clearTimeout(this.watchdog);
+    this.watchdog = null;
+    this.setObjectUrl(null);
     const now = Date.now();
     this.windows = [
       ...this.windows.filter((w) => w.end > now - 30_000),

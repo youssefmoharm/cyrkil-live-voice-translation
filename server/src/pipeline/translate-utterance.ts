@@ -146,8 +146,15 @@ export class TranslationPipeline {
     const outcome = review({ original: msg.text, confidence: msg.confidence, result });
     const t2 = this.now();
 
-    // 4. Speech. Synthesized even when held, so "play anyway" is instant.
-    const audio = await this.safeSynthesize(result.translation, target, speaker.participant.gender);
+    // 4. Speech. Approved translations are streamed: the listener's phone
+    // starts playing on the first chunk instead of waiting for the whole MP3.
+    // Held ones are synthesized in full, so "play anyway" is instant.
+    const gender = speaker.participant.gender;
+    const stream = outcome.approved
+      ? await this.openSpeechStream(result.translation, target, gender, msg.id)
+      : null;
+    const audio = stream ? null : await this.safeSynthesize(result.translation, target, gender);
+    // With streaming, this is the time to the first audio chunk.
     const t3 = this.now();
 
     const payload: TranslationPayload = {
@@ -194,9 +201,57 @@ export class TranslationPipeline {
           expires: setTimeout(() => this.pending.delete(msg.id), 60_000).unref(),
         });
       }
-      listener.conn?.send({ type: 'peer-translation', payload, audio: toBase64(audio) });
+      if (stream) {
+        listener.conn?.send({ type: 'peer-translation', payload, audio: null, streamed: true });
+        void this.forwardAudio(listener, msg.id, stream);
+      } else {
+        listener.conn?.send({ type: 'peer-translation', payload, audio: toBase64(audio) });
+      }
       speaker.conn?.send({ type: 'own-translation', payload });
     };
+  }
+
+  /**
+   * Starts streamed synthesis and waits for its first chunk. Null when the
+   * provider cannot stream or fails before any audio: the caller then falls
+   * back to one whole MP3.
+   */
+  private async openSpeechStream(
+    text: string,
+    language: Language,
+    gender: 'male' | 'female',
+    id: string,
+  ): Promise<{ first: Buffer; rest: AsyncIterator<Buffer> } | null> {
+    const synth = this.deps.synthesizer;
+    if (!synth.synthesizeStream) return null;
+    try {
+      const rest = (await synth.synthesizeStream(text, language, gender))[Symbol.asyncIterator]();
+      const first = await rest.next();
+      return first.done ? null : { first: first.value, rest };
+    } catch (err) {
+      this.deps.log({ event: 'tts-stream-failed', id, error: String(err) }, 'streamed TTS failed');
+      return null;
+    }
+  }
+
+  /** Sends each audio chunk to the listener as soon as it arrives, then an end marker. */
+  private async forwardAudio(
+    listener: Member,
+    id: string,
+    stream: { first: Buffer; rest: AsyncIterator<Buffer> },
+  ): Promise<void> {
+    const send = (data: string, last: boolean) =>
+      listener.conn?.send({ type: 'audio-chunk', id, data, last });
+    send(stream.first.toString('base64'), false);
+    try {
+      for (let next = await stream.rest.next(); !next.done; next = await stream.rest.next()) {
+        send(next.value.toString('base64'), false);
+      }
+    } catch (err) {
+      // Whatever arrived still plays; the end marker below closes the clip.
+      this.deps.log({ event: 'tts-stream-broken', id, error: String(err) }, 'streamed TTS cut');
+    }
+    send('', true);
   }
 
   private async safeSynthesize(text: string, language: Language, gender: 'male' | 'female') {
