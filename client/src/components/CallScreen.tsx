@@ -14,6 +14,7 @@ import {
   UserIcon,
 } from './icons.tsx';
 import { KeyFacts } from './KeyFacts.tsx';
+import { SummaryPanel } from './SummaryPanel.tsx';
 import { EmergencyNotice } from './Lobby.tsx';
 
 function Video(props: {
@@ -321,6 +322,7 @@ export function CallScreen({ session }: { session: CallSession }) {
           </p>
         )}
         <KeyFacts facts={s.facts} />
+        <SummaryPanel s={s} session={session} />
         {s.phase === 'waiting' && <ShareLink />}
         {s.phase === 'consent' && s.disclosure && (
           <div
@@ -424,7 +426,7 @@ export function CallScreen({ session }: { session: CallSession }) {
             </button>
           </form>
         )}
-        <div className="flex items-start justify-center gap-6">
+        <div className="flex items-start justify-center gap-4">
           <ControlButton
             label={s.micOn ? 'Mute' : 'Unmute'}
             off={!s.micOn}
@@ -439,6 +441,17 @@ export function CallScreen({ session }: { session: CallSession }) {
           >
             {s.camOn ? <CamIcon /> : <CamOffIcon />}
           </ControlButton>
+          {s.phase === 'live' && (s.summary.state === 'off' || s.summary.state === 'declined') && (
+            <ControlButton
+              label="Summary"
+              ariaLabel="Ask for a call summary"
+              onClick={() => session.summaryConsent(true)}
+            >
+              <span className="text-2xl" aria-hidden="true">
+                📝
+              </span>
+            </ControlButton>
+          )}
           {(appointment || service) && s.phase === 'live' && (
             <ControlButton
               label={service ? 'Human' : 'Interpreter'}

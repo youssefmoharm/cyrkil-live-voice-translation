@@ -10,6 +10,7 @@ import {
   type Participant,
   type ReviewWarning,
   type ServerMessage,
+  type SummaryState,
   type TranslationPayload,
 } from '@cyrkil/shared';
 import { ServerClock } from './clock.ts';
@@ -55,6 +56,8 @@ export interface CallState {
   notice: string | null;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  /** Consented call summary: where it stands, and the text once made. */
+  summary: { state: SummaryState; busy: boolean; text: string | null; error: string | null };
   /** Checked numbers, times, names and addresses from the whole call. */
   facts: (KeyFact & { mine: boolean })[];
   /** Set once someone asked for a human interpreter (appointment mode). */
@@ -69,6 +72,8 @@ export interface CallSummary {
   durationSec: number;
   translations: number;
   peerLanguage: Language | null;
+  /** The consented summary, if one was made during the call. */
+  summaryText: string | null;
 }
 
 const MAX_CAPTIONS = 60;
@@ -131,6 +136,7 @@ export class CallSession {
       remoteStream: null,
       interpreter: null,
       facts: [],
+      summary: { state: 'off', busy: false, text: null, error: null },
       liveSince: null,
     };
     this.player = new TranslationPlayer((playing) => this.set({ playing }));
@@ -234,6 +240,16 @@ export class CallSession {
     if (!c) return;
     this.upsertCaption(id, { mine: false, status: 'played' });
     this.player.enqueue({ id, audioBase64: c.audio ?? null });
+  }
+
+  /** Ask for (or agree to) a call summary; false declines or stops it. */
+  summaryConsent(accepted: boolean): void {
+    this.signaling.send({ type: 'summary-consent', accepted });
+  }
+
+  makeSummary(): void {
+    this.set({ summary: { ...this.state.summary, busy: true, error: null } });
+    this.signaling.send({ type: 'summary-make' });
   }
 
   requestInterpreter(): void {
@@ -355,6 +371,19 @@ export class CallSession {
       case 'please-repeat':
         this.upsertCaption(msg.id, { mine: true, translation: msg.text, status: 'repeat' });
         this.player.enqueue({ id: `repeat-${msg.id}`, audioBase64: msg.audio });
+        return;
+      case 'summary-state':
+        this.set({ summary: { ...this.state.summary, state: msg.state } });
+        return;
+      case 'call-summary':
+        this.set({
+          summary: {
+            ...this.state.summary,
+            busy: false,
+            text: msg.text ?? this.state.summary.text,
+            error: msg.error ?? null,
+          },
+        });
         return;
       case 'interpreter-requested':
         this.set({ interpreter: { byMe: msg.byMe, contact: msg.contact } });
@@ -573,6 +602,7 @@ export class CallSession {
       durationSec: Math.round(live / 1000),
       translations: this.translations,
       peerLanguage: this.lastPeerLanguage,
+      summaryText: this.state.summary.text,
     };
   }
 

@@ -680,3 +680,48 @@ test('POST /api/voice-message: audio in, transcript + translation + voice out, n
   expect(empty.statusCode).toBe(400);
   await app.close();
 });
+
+test('summary: nothing kept without consent; with both, each gets one in their language', async () => {
+  const { a, b } = await startCustomRoom({ b: { language: 'fr-FR' } });
+  say(a, 'before', 'كلام قبل الموافقة');
+  await b.next('peer-translation');
+
+  a.send({ type: 'summary-consent', accepted: true });
+  expect((await a.next('summary-state')).state).toBe('asked-by-me');
+  expect((await b.next('summary-state')).state).toBe('asked-by-peer');
+  // Asking for it before the other person agrees is refused.
+  a.send({ type: 'summary-make' });
+  expect((await a.next('error')).message).toContain('both people');
+
+  b.send({ type: 'summary-consent', accepted: true });
+  expect((await a.next('summary-state')).state).toBe('on');
+  expect((await b.next('summary-state')).state).toBe('on');
+
+  say(a, 's1', 'الموعد يوم الخميس الساعة 3');
+  await b.next('peer-translation');
+  say(b, 's2', "D'accord, à jeudi");
+  await a.next('peer-translation');
+
+  b.send({ type: 'summary-make' });
+  const forA = (await a.next('call-summary')).text!;
+  const forB = (await b.next('call-summary')).text!;
+  expect(forA).toContain('[ar-EG summary]');
+  expect(forB).toContain('[fr-FR summary]');
+  expect(forA).toContain('الموعد يوم الخميس الساعة 3');
+  expect(forA).toContain("D'accord, à jeudi");
+  expect(forA).not.toContain('قبل الموافقة'); // said before consent: never kept
+});
+
+test('summary: a "no" tells the asker and keeps nothing', async () => {
+  const { a, b } = await startCustomRoom({});
+  a.send({ type: 'summary-consent', accepted: true });
+  await a.next('summary-state');
+  await b.next('summary-state');
+  b.send({ type: 'summary-consent', accepted: false });
+  expect((await a.next('summary-state')).state).toBe('declined');
+  expect((await b.next('summary-state')).state).toBe('off');
+  say(a, 'x1', 'سر');
+  await b.next('peer-translation');
+  a.send({ type: 'summary-make' });
+  expect((await a.next('error')).message).toContain('both people');
+});

@@ -18,6 +18,12 @@ export class MockTranslator implements Translator {
       sensitive: /doctor|dokt|دكتور|avocat|lawyer|محامي/i.test(req.text),
     };
   }
+
+  async summarize(lines: { language: string; original: string }[], language: string) {
+    return [`[${language} summary]`, ...lines.map((l) => `- ${l.language}: ${l.original}`)].join(
+      '\n',
+    );
+  }
 }
 
 export class MockSynthesizer implements SpeechSynthesizer {

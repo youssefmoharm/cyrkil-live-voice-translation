@@ -1,4 +1,10 @@
-import { callModeOf, type CallMode, type Participant, type ServerMessage } from '@cyrkil/shared';
+import {
+  callModeOf,
+  type CallMode,
+  type Language,
+  type Participant,
+  type ServerMessage,
+} from '@cyrkil/shared';
 
 export interface Sender {
   send(msg: ServerMessage): void;
@@ -13,12 +19,23 @@ export interface Member {
   /** Keeps this speaker's translations in the order they were spoken. */
   deliveryChain: Promise<void>;
   graceTimer: NodeJS.Timeout | null;
+  /** Consent to a call summary: null until asked. */
+  summaryConsent?: boolean | null;
 }
 
 export const MAX_MEMBERS = 2;
 
 /** Sentences kept as translation context. In memory only, gone when the call ends. */
 export const CONTEXT_TURNS = 6;
+
+/** Most sentences kept for a summary (in memory, only with both consents). */
+export const MAX_TRANSCRIPT = 400;
+
+export interface TranscriptLine {
+  language: Language;
+  original: string;
+  translation: string;
+}
 
 export interface Turn {
   speakerId: string;
@@ -30,6 +47,21 @@ export class Room {
   readonly id: string;
   readonly members: Member[] = [];
   readonly history: Turn[] = [];
+  /** Full transcript, kept only while both people consent to a summary. */
+  transcript: TranscriptLine[] = [];
+
+  /** Both people agreed to a summary. */
+  get summaryOn(): boolean {
+    return (
+      this.members.length === MAX_MEMBERS && this.members.every((m) => m.summaryConsent === true)
+    );
+  }
+
+  keepForSummary(line: TranscriptLine): void {
+    if (!this.summaryOn) return;
+    this.transcript.push(line);
+    if (this.transcript.length > MAX_TRANSCRIPT) this.transcript.shift();
+  }
 
   remember(turn: Turn): void {
     this.history.push(turn);
@@ -78,6 +110,9 @@ export class RoomRegistry {
     const i = room.members.indexOf(member);
     if (i !== -1) room.members.splice(i, 1);
     if (member.graceTimer) clearTimeout(member.graceTimer);
+    // Someone left: whatever was kept for a summary is forgotten now.
+    room.transcript = [];
+    for (const m of room.members) m.summaryConsent = null;
     if (room.members.length === 0) this.rooms.delete(room.id);
   }
 

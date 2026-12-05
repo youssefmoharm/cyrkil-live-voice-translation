@@ -88,6 +88,20 @@ export function CallEnded(props: {
           )}
         </header>
 
+        {summary.summaryText && (
+          <section className="animate-fade-up mt-6 rounded-3xl bg-white/5 p-4 ring-1 ring-white/10">
+            <h2 className="mb-1 text-xs font-semibold tracking-wider text-white/50 uppercase">
+              Call summary
+            </h2>
+            <p className="text-sm whitespace-pre-line" dir="auto">
+              {summary.summaryText}
+            </p>
+            <p className="mt-2 text-xs text-white/40">
+              Shown on this phone only. The server forgot the call when it ended.
+            </p>
+          </section>
+        )}
+
         {askFeedback && state !== 'sent' && (
           <section
             aria-labelledby="feedback-title"

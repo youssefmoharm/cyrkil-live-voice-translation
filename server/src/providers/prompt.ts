@@ -104,3 +104,26 @@ export const RESPONSE_SCHEMA = {
   required: ['translation', 'names', 'sensitive'],
   propertyOrdering: ['translation', 'names', 'sensitive'],
 } as const;
+
+/** Instructions for the consented post-call summary. */
+export function buildSummaryPrompt(language: Language): string {
+  return [
+    `Summarize this translated phone call for one of the two people, in ${LANGUAGE_LABELS[language]}.`,
+    TARGET_STYLE[language],
+    'Write 3 to 7 short bullet points ("- "): what was discussed, what was decided, and who does what next.',
+    'Copy every number, price, time, date, phone number, name and address EXACTLY as said. Never round or guess.',
+    'Only use what is in the transcript. If something was unclear, say so instead of guessing.',
+    'Refer to each person by their language (e.g. "the French speaker"). Output only the bullet points.',
+  ].join('\n');
+}
+
+export function buildSummaryTranscript(
+  lines: { language: Language; original: string; translation: string }[],
+): string {
+  return lines
+    .map(
+      (l) =>
+        `${LANGUAGE_LABELS[l.language]} speaker: ${l.original}  (translated: ${l.translation})`,
+    )
+    .join('\n');
+}
