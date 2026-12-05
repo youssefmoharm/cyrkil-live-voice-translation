@@ -1,5 +1,6 @@
 import {
   type AccessMode,
+  type CallMode,
   LANGUAGE_LABELS,
   LANGUAGE_NATIVE_LABELS,
   LanguageSchema,
@@ -127,6 +128,7 @@ export function Lobby(props: {
   const [language, setLanguage] = useState<Language>(initial.language ?? 'ar-EG');
   const [gender, setGender] = useState<Gender>(initial.gender ?? 'male');
   const [formality, setFormality] = useState<Formality>(initial.formality ?? 'vous');
+  const [mode, setMode] = useState<CallMode>(initial.mode ?? 'standard');
   const [carryTone, setCarryTone] = useState(initial.carryTone ?? false);
   const [access, setAccess] = useState<AccessMode>(initial.access ?? 'standard');
   const [glossary, setGlossary] = useState<GlossaryEntry[]>(loadGlossary);
@@ -141,6 +143,7 @@ export function Lobby(props: {
     const p: Participant = { language, gender, formality };
     if (access !== 'standard') p.access = access;
     if (carryTone) p.carryTone = true;
+    if (mode !== 'standard') p.mode = mode;
     localStorage.setItem('cyrkil-settings', JSON.stringify(p));
     if (glossary.length) p.glossary = glossary;
     setBusy(true);
@@ -258,6 +261,24 @@ export function Lobby(props: {
               <span className="text-white/40 transition group-open:rotate-180">▾</span>
             </summary>
             <div className="flex flex-col gap-5 px-3.5 pb-4">
+              <fieldset className="min-w-0">
+                <SectionLabel>Call type</SectionLabel>
+                <Segmented
+                  value={mode}
+                  onChange={setMode}
+                  options={[
+                    { value: 'standard', label: 'Everyday' },
+                    { value: 'appointment', label: 'Medical / admin' },
+                  ]}
+                />
+                {mode === 'appointment' && (
+                  <p className="mt-1.5 text-xs text-amber-200/80">
+                    Appointment mode: clear warnings for both people, every translation marked as
+                    automatic, and a button to ask for a human interpreter.
+                  </p>
+                )}
+              </fieldset>
+
               <Toggle
                 checked={carryTone}
                 onChange={setCarryTone}

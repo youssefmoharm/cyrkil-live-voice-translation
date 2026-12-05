@@ -25,6 +25,8 @@ export interface Config {
   clientDist: string | null;
   /** Optional JSON Lines file where post-call feedback is appended. */
   feedbackFile: string | null;
+  /** Phone number or link of a human interpreter service (appointment mode). */
+  humanInterpreterContact: string | null;
 }
 
 const blank = (v: string | undefined) => (v && v.trim() ? v.trim() : null);
@@ -75,5 +77,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     speechSilenceMs,
     clientDist: blank(env.CLIENT_DIST),
     feedbackFile: blank(env.FEEDBACK_FILE),
+    humanInterpreterContact: blank(env.HUMAN_INTERPRETER_CONTACT),
   };
 }

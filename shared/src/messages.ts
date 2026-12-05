@@ -25,6 +25,14 @@ export const MAX_GLOSSARY_ENTRIES = 30;
 export const AccessModeSchema = z.enum(['standard', 'text-only', 'audio-only']);
 export type AccessMode = z.infer<typeof AccessModeSchema>;
 
+/**
+ * Call mode. appointment: medical or administrative appointment, with clear
+ * warnings and a "request a human interpreter" button. Either person choosing
+ * a mode puts the whole call in it.
+ */
+export const CallModeSchema = z.enum(['standard', 'appointment']);
+export type CallMode = z.infer<typeof CallModeSchema>;
+
 export const ParticipantSchema = z.object({
   language: LanguageSchema,
   gender: GenderSchema,
@@ -35,7 +43,14 @@ export const ParticipantSchema = z.object({
   access: AccessModeSchema.optional(),
   /** Optional: carry over questions, surprise and urgency in the translated voice. */
   carryTone: z.boolean().optional(),
+  /** Optional call mode; absent means standard. */
+  mode: CallModeSchema.optional(),
 });
+
+/** The call's mode: a non-standard mode chosen by either person wins. */
+export function callModeOf(...people: (Participant | null | undefined)[]): CallMode {
+  return people.find((p) => p?.mode && p.mode !== 'standard')?.mode ?? 'standard';
+}
 
 /** How a sentence was said, carried into the translated voice when enabled. */
 export type Tone = 'neutral' | 'question' | 'surprise' | 'urgent';
@@ -93,6 +108,8 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     id: z.string().min(1).max(64),
     at: z.number(),
   }),
+  // Appointment mode: ask for a human interpreter to take over.
+  z.object({ type: z.literal('interpreter-request') }),
   z.object({ type: z.literal('ping'), clientTime: z.number() }),
   z.object({ type: z.literal('leave') }),
 ]);
@@ -150,5 +167,8 @@ export type ServerMessage =
   | { type: 'please-repeat'; id: string; text: string; audio: string | null }
   // Spoken AI-translation disclosure, in the receiver's language.
   | { type: 'disclosure'; text: string; audio: string | null }
+  // To both people: someone asked for a human interpreter. contact is the
+  // configured interpreter service, or null when none is set up (prototype).
+  | { type: 'interpreter-requested'; byMe: boolean; contact: string | null }
   | { type: 'pong'; clientTime: number; serverTime: number }
   | { type: 'error'; message: string };

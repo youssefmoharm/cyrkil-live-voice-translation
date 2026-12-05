@@ -196,8 +196,8 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
         if (peer) {
           peer.conn?.send({ type: 'peer-joined', peer: me.participant });
           // Both present for the first time: each hears the AI disclosure.
-          if (me.consent === null) void pipeline.disclose(me);
-          if (peer.consent === null) void pipeline.disclose(peer);
+          if (me.consent === null) void pipeline.disclose(me, r);
+          if (peer.consent === null) void pipeline.disclose(peer, r);
           if (me.consent !== null)
             conn.send({ type: 'peer-consent', accepted: peer.consent === true });
         }
@@ -238,6 +238,18 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
             .handle(me, peer, msg, room)
             .catch((err) => app.log.error({ error: String(err) }, 'pipeline error'));
           return;
+        case 'interpreter-request': {
+          // Prototype: tells both people, with the configured service if any.
+          // In the product this would page an on-call interpreter into the call.
+          const contact = config.humanInterpreterContact;
+          app.log.info(
+            { event: 'interpreter-request', mode: room.mode },
+            'human interpreter requested',
+          );
+          conn.send({ type: 'interpreter-requested', byMe: true, contact });
+          peer?.conn?.send({ type: 'interpreter-requested', byMe: false, contact });
+          return;
+        }
         case 'playback-started':
           pipeline.playbackStarted(msg.id, msg.at);
           return;

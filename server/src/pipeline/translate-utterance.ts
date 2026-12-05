@@ -1,5 +1,6 @@
 import {
   AI_DISCLOSURE,
+  APPOINTMENT_WARNING,
   HELD_SPOKEN_WARNING,
   PLEASE_REPEAT,
   type ClientMessage,
@@ -49,9 +50,12 @@ export class TranslationPipeline {
   }
 
   /** Spoken + written AI disclosure, in the member's own language. */
-  async disclose(member: Member): Promise<void> {
+  async disclose(member: Member, room?: Room): Promise<void> {
     const { language, gender } = member.participant;
-    const text = AI_DISCLOSURE[language];
+    const text =
+      room?.mode === 'appointment'
+        ? `${AI_DISCLOSURE[language]} ${APPOINTMENT_WARNING[language]}`
+        : AI_DISCLOSURE[language];
     const audio =
       member.participant.access === 'text-only'
         ? null
@@ -203,7 +207,8 @@ export class TranslationPipeline {
       translation: result.translation,
       sourceLanguage: source,
       targetLanguage: target,
-      sensitive: outcome.sensitive,
+      // Appointment mode: every sentence carries the automatic-translation note.
+      sensitive: outcome.sensitive || room?.mode === 'appointment',
       warnings: outcome.warnings,
       ...(tone ? { tone } : {}),
     };
