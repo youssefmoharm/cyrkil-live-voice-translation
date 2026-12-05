@@ -586,3 +586,50 @@ test('approved translations carry key facts; held ones do not', async () => {
   say(a, 'f2', 'بمية وخمسة وعشرين يورو');
   expect((await b.next('peer-translation')).payload.facts).toBeUndefined();
 });
+
+test('POST /api/translate translates one sentence with the reviewer (face-to-face mode)', async () => {
+  const fixed: Translator = {
+    async translate(req) {
+      return {
+        translation: req.text.includes('ميتين') ? 'It is 250 euros.' : 'It is 215 euros.',
+        names: [],
+        sensitive: false,
+      };
+    },
+  };
+  const app = await buildApp(
+    {},
+    { config, translator: fixed, synthesizer: recordingSynth().synth },
+  );
+  const body = {
+    text: 'بميتين وخمسين يورو',
+    source: 'ar-EG',
+    target: 'en-US',
+    speakerGender: 'male',
+    listenerGender: 'female',
+  };
+  const ok = await app.inject({ method: 'POST', url: '/api/translate', payload: body });
+  expect(ok.statusCode).toBe(200);
+  expect(ok.json()).toMatchObject({
+    translation: 'It is 250 euros.',
+    warnings: [],
+    facts: [{ kind: 'number', translated: '250 euros' }],
+    audio: Buffer.from('mp3').toString('base64'),
+  });
+
+  const held = await app.inject({
+    method: 'POST',
+    url: '/api/translate',
+    payload: { ...body, text: 'بمية وخمسة وعشرين يورو', speak: false },
+  });
+  expect(held.json()).toMatchObject({ audio: null, facts: [] });
+  expect(held.json().warnings[0].kind).toBe('number-mismatch');
+
+  const bad = await app.inject({
+    method: 'POST',
+    url: '/api/translate',
+    payload: { ...body, source: 'en-US', target: 'fr-FR' },
+  });
+  expect(bad.statusCode).toBe(400);
+  await app.close();
+});

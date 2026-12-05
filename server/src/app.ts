@@ -15,6 +15,7 @@ import type { SpeechSynthesizer, Translator } from './providers/types.ts';
 import { FeedbackLog } from './pipeline/feedback.ts';
 import { LatencyLog } from './pipeline/metrics.ts';
 import { MAX_MEMBERS, RoomRegistry, type Member, type Room } from './pipeline/room.ts';
+import { TranslateOnceSchema, translateOnce } from './pipeline/translate-once.ts';
 import { TranslationPipeline } from './pipeline/translate-utterance.ts';
 
 export interface AppDeps {
@@ -131,6 +132,33 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
       'call feedback received',
     );
     return reply.code(201).send({ ok: true });
+  });
+
+  // One sentence outside a call: face-to-face mode (one phone, two people).
+  // Logs timings only, never the text.
+  app.post('/api/translate', async (req, reply) => {
+    const parsed = TranslateOnceSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid request.' });
+    warm();
+    try {
+      const out = await translateOnce(
+        parsed.data,
+        { translator, synthesizer },
+        AbortSignal.timeout(10_000),
+      );
+      app.log.info(
+        {
+          event: 'translate-once',
+          direction: `${parsed.data.source}->${parsed.data.target}`,
+          ...out.timings,
+        },
+        'one-off translation',
+      );
+      return out;
+    } catch (err) {
+      app.log.error({ error: String(err) }, 'one-off translation failed');
+      return reply.code(502).send({ error: 'Translation failed. Please try again.' });
+    }
   });
 
   app.get('/api/feedback', async () => ({ summary: feedback.report(), responses: feedback.all() }));
