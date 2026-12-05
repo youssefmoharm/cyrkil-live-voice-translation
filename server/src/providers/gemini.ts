@@ -1,3 +1,4 @@
+import { httpFetch } from './http.ts';
 import { z } from 'zod';
 import { buildSystemPrompt, buildUserMessage, RESPONSE_SCHEMA } from './prompt.ts';
 import type { TranslationRequest, TranslationResult, Translator } from './types.ts';
@@ -32,7 +33,7 @@ export class GeminiTranslator implements Translator {
 
   async translate(req: TranslationRequest, signal?: AbortSignal): Promise<TranslationResult> {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent`;
-    const res = await fetch(url, {
+    const res = await httpFetch(url, {
       method: 'POST',
       signal,
       headers: { 'content-type': 'application/json', 'x-goog-api-key': this.apiKey },

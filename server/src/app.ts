@@ -8,6 +8,7 @@ import type { Config } from './config.ts';
 import { loadConfig } from './config.ts';
 import { AzureSynthesizer, issueSpeechToken } from './providers/azure.ts';
 import { createTranslator } from './providers/select.ts';
+import { warmConnections } from './providers/http.ts';
 import { FALLBACK_ICE_SERVERS, fetchMeteredIceServers } from './providers/ice.ts';
 import { MockSynthesizer, MockTranslator } from './providers/mock.ts';
 import type { SpeechSynthesizer, Translator } from './providers/types.ts';
@@ -53,6 +54,30 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
     log: (obj, msg) => app.log.info(obj, msg),
   });
   const graceMs = deps.rejoinGraceMs ?? 30_000;
+
+  // Keep the TLS connections to the AI providers open while anyone is in a
+  // call, so a sentence never waits for a new handshake (saves ~100-300 ms
+  // per provider call). Only real providers, never in mock mode or tests.
+  const warmOrigins =
+    config.mockAi || deps.translator || deps.synthesizer
+      ? []
+      : [
+          config.groqApiKey ? 'https://api.groq.com' : null,
+          config.geminiApiKey ? 'https://generativelanguage.googleapis.com' : null,
+          config.azureSpeechRegion
+            ? `https://${config.azureSpeechRegion}.tts.speech.microsoft.com`
+            : null,
+        ].filter((o): o is string => o !== null);
+  const warm = () => {
+    if (warmOrigins.length) void warmConnections(warmOrigins);
+  };
+  if (warmOrigins.length) {
+    const timer = setInterval(() => {
+      if (rooms.size > 0) warm();
+    }, 25_000);
+    timer.unref();
+    app.addHook('onClose', async () => clearInterval(timer));
+  }
 
   app.get('/health', async () => ({ status: 'ok' }));
 
@@ -165,6 +190,7 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
           r.members.push(me);
         }
         room = r;
+        warm(); // open provider connections before the first sentence
         const peer = r.other(me);
         conn.send({ type: 'joined', roomId: r.id, peer: peer?.participant ?? null });
         if (peer) {

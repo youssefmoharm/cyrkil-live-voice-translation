@@ -135,6 +135,11 @@ async function fetchToken(): Promise<{ token: string; region: string; silenceMs?
 export class Recognizer {
   private recognizer: sdk.SpeechRecognizer | null = null;
   private sessionStartedAt = 0;
+  /**
+   * Wall-clock time (ms) that matches audio offset 0, measured from this
+   * utterance's interim results. See audioToWallClock().
+   */
+  private utteranceAnchor: number | null = null;
   private tokenTimer: number | null = null;
   private readonly stream: MediaStream;
   private readonly language: Language;
@@ -153,10 +158,10 @@ export class Recognizer {
     config.speechRecognitionLanguage = this.language;
     config.outputFormat = sdk.OutputFormat.Detailed; // gives a confidence score
     // Pause that ends a sentence. Too short cuts sentences in half (worse
-    // translations); too long adds delay. Server setting, default 700 ms.
+    // translations); too long adds delay. Server setting, default 500 ms.
     config.setProperty(
       sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs,
-      String(silenceMs ?? 700),
+      String(silenceMs ?? 500),
     );
     config.setProfanity(sdk.ProfanityOption.Raw);
 
@@ -170,7 +175,10 @@ export class Recognizer {
     rec.sessionStarted = () => {
       this.sessionStartedAt = Date.now();
     };
-    rec.recognizing = (_s, e) => this.handlers.onPartial(e.result.text);
+    rec.recognizing = (_s, e) => {
+      this.noteAudioPosition(e.result.offset + e.result.duration);
+      this.handlers.onPartial(e.result.text);
+    };
     rec.recognized = (_s, e) => {
       const r = e.result;
       if (r.reason !== sdk.ResultReason.RecognizedSpeech || !r.text.trim()) return;
@@ -190,14 +198,17 @@ export class Recognizer {
       } catch {
         /* keep defaults */
       }
-      const start = this.sessionStartedAt + r.offset / TICKS_PER_MS;
+      const recognizedAt = Date.now();
+      const start = this.audioToWallClock(r.offset);
+      const end = Math.min(this.audioToWallClock(r.offset + r.duration), recognizedAt);
+      this.utteranceAnchor = null; // the next sentence measures afresh
       this.handlers.onUtterance({
         text: r.text.trim(),
         alternatives,
         confidence,
-        speechStartedAt: start,
-        speechEndedAt: start + r.duration / TICKS_PER_MS,
-        recognizedAt: Date.now(),
+        speechStartedAt: Math.min(start, end),
+        speechEndedAt: end,
+        recognizedAt,
       });
     };
     rec.canceled = (_s, e) => {
@@ -217,6 +228,28 @@ export class Recognizer {
         /* retried on the next tick */
       }
     }, 8 * 60_000);
+  }
+
+  /**
+   * Called on every interim result, with how far into the audio it reaches.
+   * The SDK's audio clock drifts from the phone's real clock (its 128-sample
+   * resampler rounds every block, about 1% on many phones), so offsets counted
+   * from the session start fall further behind as a call goes on: in the first
+   * two-phone test the measured recognition time grew from 0.7 s to 2.6 s in a
+   * few minutes. Re-anchoring on each sentence's own interim results keeps the
+   * error to that one sentence. The earliest-arriving interim result is the
+   * best anchor (least network delay), so the smallest value is kept.
+   */
+  private noteAudioPosition(audioTicks: number): void {
+    const anchor = Date.now() - audioTicks / TICKS_PER_MS;
+    if (this.utteranceAnchor === null || anchor < this.utteranceAnchor)
+      this.utteranceAnchor = anchor;
+  }
+
+  /** Audio offset (SDK ticks) to local wall-clock ms. */
+  private audioToWallClock(audioTicks: number): number {
+    const base = this.utteranceAnchor ?? this.sessionStartedAt;
+    return base + audioTicks / TICKS_PER_MS;
   }
 
   stop(): void {

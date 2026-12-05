@@ -1,3 +1,4 @@
+import { httpFetch } from './http.ts';
 import type { Gender, Language } from '@cyrkil/shared';
 import type { SpeechSynthesizer } from './types.ts';
 
@@ -30,7 +31,7 @@ export class AzureSynthesizer implements SpeechSynthesizer {
   }
 
   async synthesize(text: string, language: Language, gender: Gender): Promise<Buffer> {
-    const res = await fetch(
+    const res = await httpFetch(
       `https://${this.region}.tts.speech.microsoft.com/cognitiveservices/v1`,
       {
         method: 'POST',
@@ -54,7 +55,7 @@ export class AzureSynthesizer implements SpeechSynthesizer {
  * speech recognition without ever seeing the subscription key.
  */
 export async function issueSpeechToken(key: string, region: string): Promise<string> {
-  const res = await fetch(`https://${region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`, {
+  const res = await httpFetch(`https://${region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`, {
     method: 'POST',
     headers: { 'Ocp-Apim-Subscription-Key': key, 'Content-Length': '0' },
   });

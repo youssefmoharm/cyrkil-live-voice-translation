@@ -1,3 +1,4 @@
+import { httpFetch } from './http.ts';
 import { z } from 'zod';
 import { buildSystemPrompt, buildUserMessage } from './prompt.ts';
 import type { TranslationRequest, TranslationResult, Translator } from './types.ts';
@@ -27,13 +28,15 @@ export class GroqTranslator implements Translator {
   }
 
   async translate(req: TranslationRequest, signal?: AbortSignal): Promise<TranslationResult> {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await httpFetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       signal,
       headers: { 'content-type': 'application/json', authorization: `Bearer ${this.apiKey}` },
       body: JSON.stringify({
         model: this.model,
         temperature: 0.2,
+        // A sentence's JSON is well under this; the cap only stops a runaway reply.
+        max_tokens: 400,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: `${buildSystemPrompt(req)}\n${JSON_INSTRUCTIONS}` },
