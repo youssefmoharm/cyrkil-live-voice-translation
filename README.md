@@ -328,29 +328,37 @@ Low latency is critical to a natural conversation.
 
 Measured on a real call between two phones with `GET /api/metrics`, from the end of the speaker's sentence to the start of translated audio on the other phone.
 
-**Test conditions:** Phone A: `<model, Wi-Fi / mobile data>`. Phone B: `<model, Wi-Fi / mobile data>`. Server: the author's PC behind a Cloudflare tunnel. Date: `<date>`.
+**First measurement, before optimisation.** Date: 5 December 2026. Phone A and Phone B: `<model, Wi-Fi / mobile data>`. Server: the author's PC behind a Cloudflare tunnel. Arabic ↔ English only; Arabic ↔ French not measured yet.
 
 | Language Direction | Samples | Mean (ms) | Median (ms) | P90, worst 10% (ms) | Target |
 |---|---:|---:|---:|---:|---|
-| Egyptian Arabic → English | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
-| English → Egyptian Arabic | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
-| Egyptian Arabic → French | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
-| French → Egyptian Arabic | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
-| **All directions** | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
+| Egyptian Arabic → English | 18 | 3579 | 3449 | 4480 | < 2000 ms average |
+| English → Egyptian Arabic | 4 | 2702 | 2599 | 3450 | < 2000 ms average |
+| Egyptian Arabic → French | not yet measured | | | | < 2000 ms average |
+| French → Egyptian Arabic | not yet measured | | | | < 2000 ms average |
+| **All measured directions** | 22 | 3420 | 3447 | 4467 | < 2000 ms average |
+
+**Result:** the first call is **above the 2-second target** (about 3.4 s on average). The work to bring it down is tracked in the next section and in the commit history.
 
 ### Where the time goes
 
-Per-stage medians, also from `/api/metrics`:
+Per-stage medians from the same call, also from `/api/metrics`:
 
-| Processing Stage | Median (ms) |
-|---|---:|
-| Speech recognition final result (`asrMs`, includes the 700 ms silence wait) | `<ms>` |
-| Phone → server (`uplinkMs`) | `<ms>` |
-| Translation, LLM (`translateMs`) | `<ms>` |
-| Internal Review (`reviewMs`) | `<ms>` |
-| Text-to-Speech (`ttsMs`) | `<ms>` |
-| Server → listener's phone and playback start (`deliveryMs`) | `<ms>` |
-| **Total End-to-End** | **`<ms>`** |
+| Processing Stage | Arabic → English, median (ms) | English → Arabic, median (ms) |
+|---|---:|---:|
+| Speech recognition final result (`asrMs`, includes the 700 ms silence wait) | 1519 | 331 |
+| Phone → server (`uplinkMs`) | 117 | 121 |
+| Translation, LLM (`translateMs`) | 1003 | 1031 |
+| Internal Review (`reviewMs`) | 0 | 0 |
+| Text-to-Speech (`ttsMs`) | 646 | 790 |
+| Server → listener's phone and playback start (`deliveryMs`) | 248 | 129 |
+| **Total End-to-End** | **3449** | **2599** |
+
+What this first measurement shows:
+
+- **Speech recognition time grew during the call** on the Arabic phone, from about 0.7 s at the start of a call to 2.6 s after a few minutes. A real delay does not grow like that, so this points to the way the end of speech was timed (from the recogniser's audio clock, which drifts from the phone's real clock), not to slower recognition. At the start of each call, before the drift builds up, the stage was about 0.7 s.
+- **Translation (about 1 s) and text-to-speech (about 0.65 to 0.8 s)** are the two largest real stages.
+- The internal reviewer adds nothing measurable (0 ms), so accuracy checks on numbers, names and addresses cost no time.
 
 For reference, the translation step alone, measured in the offline test-sentence run (35 requests through Groq, paced for the free tier), had a **median of 1.15 s**, a P90 of 3.3 s, and a range of 0.6 to 4.4 s. Most requests took 0.7 to 3 s; the slow ones were the free tier queueing requests, not the length of the sentence. See [Test results](#test-sentence-results).
 
