@@ -5,6 +5,7 @@ import {
   callModeOf,
   type FeedbackInput,
   type FeedbackIssue,
+  type KeyFact,
   type Language,
   type Participant,
   type ReviewWarning,
@@ -54,6 +55,8 @@ export interface CallState {
   notice: string | null;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  /** Checked numbers, times, names and addresses from the whole call. */
+  facts: (KeyFact & { mine: boolean })[];
   /** Set once someone asked for a human interpreter (appointment mode). */
   interpreter: { byMe: boolean; contact: string | null } | null;
   /** When the current live stretch started (Date.now()), for the call timer. */
@@ -127,6 +130,7 @@ export class CallSession {
       localStream,
       remoteStream: null,
       interpreter: null,
+      facts: [],
       liveSince: null,
     };
     this.player = new TranslationPlayer((playing) => this.set({ playing }));
@@ -330,6 +334,7 @@ export class CallSession {
         return;
       case 'own-translation':
         this.translations++;
+        this.pinFacts(msg.payload, true);
         this.upsertCaption(msg.payload.id, {
           mine: true,
           ...this.captionFields(msg.payload),
@@ -338,6 +343,7 @@ export class CallSession {
         return;
       case 'peer-translation':
         this.translations++;
+        this.pinFacts(msg.payload, false);
         this.onPeerTranslation(msg.payload, msg.audio, msg.streamed === true);
         return;
       case 'audio-chunk': {
@@ -357,6 +363,13 @@ export class CallSession {
         this.set({ notice: msg.message });
         return;
     }
+  }
+
+  private pinFacts(p: TranslationPayload, mine: boolean): void {
+    if (!p.facts?.length) return;
+    const known = new Set(this.state.facts.map((f) => f.translated));
+    const fresh = p.facts.filter((f) => !known.has(f.translated)).map((f) => ({ ...f, mine }));
+    if (fresh.length) this.set({ facts: [...this.state.facts, ...fresh].slice(-40) });
   }
 
   private captionFields(p: TranslationPayload) {

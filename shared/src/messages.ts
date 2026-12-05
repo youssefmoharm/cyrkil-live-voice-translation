@@ -131,6 +131,14 @@ export interface ReviewWarning {
   detail: string;
 }
 
+/** A number, price, time, phone number, name or address worth pinning. */
+export interface KeyFact {
+  kind: 'number' | 'name';
+  /** As said, when it differs from the translated form (names in another script). */
+  original: string | null;
+  translated: string;
+}
+
 export interface TranslationPayload {
   id: string;
   original: string;
@@ -141,6 +149,8 @@ export interface TranslationPayload {
   sensitive: boolean;
   /** Non-empty when the reviewer held playback until the listener confirms. */
   warnings: ReviewWarning[];
+  /** Checked facts from this sentence, for the key facts card. */
+  facts?: KeyFact[];
   /** Set when the speaker turned on tone carry-over. */
   tone?: Tone;
 }
