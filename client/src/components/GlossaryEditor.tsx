@@ -1,5 +1,7 @@
 import { MAX_GLOSSARY_ENTRIES, type GlossaryEntry } from '@cyrkil/shared';
 import { useState } from 'react';
+import { ArrowRightIcon, CloseIcon, PlusIcon } from './icons.tsx';
+import { Button, cx, inputClass } from './ui.tsx';
 
 const KEY = 'cyrkil-glossary';
 
@@ -47,32 +49,42 @@ export function GlossaryEditor(props: {
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs text-white/50">
+    <div className="flex flex-col gap-3">
+      <p className="text-[13px] leading-relaxed text-subtle">
         Names and words that must never be translated wrongly: family, company, products. Saved on
         this phone only.
       </p>
-      {props.value.length > 0 && (
+      {props.value.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-line-strong px-3 py-3 text-center text-[13px] text-subtle">
+          No terms yet.
+        </p>
+      ) : (
         <ul className="flex flex-col gap-1.5" aria-label="My glossary">
           {props.value.map((e) => (
             <li
               key={e.term}
-              className="flex items-center gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm ring-1 ring-white/10"
+              className="flex items-center gap-2 rounded-xl border border-line bg-raised py-1.5 pr-1.5 pl-3 text-sm"
             >
-              <span className="min-w-0 flex-1 truncate">
-                <strong dir="auto">{e.term}</strong>
-                <span className="text-white/50">
-                  {' '}
-                  → {e.translation ? <span dir="auto">{e.translation}</span> : 'kept as is'}
-                </span>
+              <span className="flex min-w-0 flex-1 items-center gap-2">
+                <strong className="truncate font-medium" dir="auto">
+                  {e.term}
+                </strong>
+                <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 text-subtle" />
+                {e.translation ? (
+                  <span className="truncate text-muted" dir="auto">
+                    {e.translation}
+                  </span>
+                ) : (
+                  <span className="truncate text-subtle">kept as is</span>
+                )}
               </span>
               <button
                 type="button"
                 aria-label={`Remove ${e.term}`}
                 onClick={() => props.onChange(props.value.filter((x) => x.term !== e.term))}
-                className="rounded-full px-2 text-white/50 active:bg-white/10"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-subtle transition-colors hover:bg-white/5 hover:text-fg"
               >
-                ✕
+                <CloseIcon className="h-4 w-4" />
               </button>
             </li>
           ))}
@@ -85,7 +97,7 @@ export function GlossaryEditor(props: {
           add();
         }}
       >
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row">
           <input
             value={term}
             onChange={(e) => setTerm(e.target.value)}
@@ -93,7 +105,7 @@ export function GlossaryEditor(props: {
             dir="auto"
             placeholder="Name or term, e.g. Moharram"
             aria-label="Glossary term"
-            className="min-w-0 flex-1 rounded-xl bg-white/10 px-3 py-2 text-base ring-1 ring-white/10 placeholder:text-white/35 focus:ring-2 focus:ring-indigo-400 focus:outline-none"
+            className={cx(inputClass, 'flex-1')}
           />
           <input
             value={translation}
@@ -102,16 +114,19 @@ export function GlossaryEditor(props: {
             dir="auto"
             placeholder="Say it as (optional)"
             aria-label="Fixed translation (optional)"
-            className="min-w-0 flex-1 rounded-xl bg-white/10 px-3 py-2 text-base ring-1 ring-white/10 placeholder:text-white/35 focus:ring-2 focus:ring-indigo-400 focus:outline-none"
+            className={cx(inputClass, 'flex-1')}
           />
         </div>
-        <button
-          type="submit"
-          disabled={!term.trim() || full}
-          className="rounded-xl bg-white/10 py-2 text-sm font-medium ring-1 ring-white/15 active:bg-white/20 disabled:opacity-40"
-        >
-          {full ? `Glossary full (${MAX_GLOSSARY_ENTRIES})` : '+ Add to my glossary'}
-        </button>
+        <Button type="submit" size="sm" disabled={!term.trim() || full} className="self-start">
+          {full ? (
+            `Glossary full (${MAX_GLOSSARY_ENTRIES})`
+          ) : (
+            <>
+              <PlusIcon className="h-4 w-4" />
+              Add to my glossary
+            </>
+          )}
+        </Button>
       </form>
     </div>
   );

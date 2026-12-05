@@ -8,8 +8,21 @@ import {
   type ReviewWarning,
 } from '@cyrkil/shared';
 import { useEffect, useRef, useState } from 'react';
-import { MicIcon } from './icons.tsx';
-import { EmergencyNotice, Logo } from './Lobby.tsx';
+import { formatDuration } from './Feedback.tsx';
+import { DownloadIcon, InfoIcon, MicIcon, PaperclipIcon, StopIcon, SwapIcon } from './icons.tsx';
+import {
+  buttonClass,
+  Button,
+  Callout,
+  card,
+  cx,
+  EmergencyNotice,
+  FieldLabel,
+  Hint,
+  PageHeader,
+  Segmented,
+  Spinner,
+} from './ui.tsx';
 
 interface Result {
   transcript: string;
@@ -21,27 +34,21 @@ interface Result {
 
 const MAX_RECORD_MS = 2 * 60_000;
 
-function LanguageRow(props: { value: Language; onChange: (l: Language) => void; label: string }) {
+const languageOptions = LanguageSchema.options.map((l) => ({
+  value: l,
+  label: <span dir="auto">{LANGUAGE_NATIVE_LABELS[l]}</span>,
+}));
+
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
   return (
-    <fieldset className="min-w-0">
-      <legend className="mb-1.5 text-xs font-semibold tracking-wider text-white/50 uppercase">
-        {props.label}
-      </legend>
-      <div className="flex gap-1.5">
-        {LanguageSchema.options.map((l) => (
-          <button
-            key={l}
-            type="button"
-            aria-pressed={props.value === l}
-            onClick={() => props.onChange(l)}
-            className={`flex-1 rounded-xl px-2 py-2 text-sm ${props.value === l ? 'bg-white text-gray-900' : 'bg-white/5 text-white/70'}`}
-            dir="auto"
-          >
-            {LANGUAGE_NATIVE_LABELS[l]}
-          </button>
-        ))}
-      </div>
-    </fieldset>
+    <span className="tabular-nums">
+      {formatDuration(Math.floor(Math.min(MAX_RECORD_MS, now - since) / 1000))}
+    </span>
   );
 }
 
@@ -55,6 +62,7 @@ export function VoiceMessage() {
   const [target, setTarget] = useState<Language>('fr-FR');
   const [gender, setGender] = useState<Gender>('male');
   const [recording, setRecording] = useState(false);
+  const [recordStart, setRecordStart] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -113,6 +121,7 @@ export function VoiceMessage() {
       };
       recorder.current = rec;
       rec.start();
+      setRecordStart(Date.now());
       setRecording(true);
       stopTimer.current = window.setTimeout(() => rec.stop(), MAX_RECORD_MS);
     } catch {
@@ -120,138 +129,201 @@ export function VoiceMessage() {
     }
   }
 
+  const locked = !ok || busy;
+
   return (
-    <main className="bg-app min-h-dvh text-white">
-      <div className="pt-safe pb-safe mx-auto flex min-h-dvh max-w-md flex-col gap-5 px-5">
-        <header className="flex items-center gap-3 pt-4">
-          <Logo />
-          <div>
-            <p className="text-lg leading-tight font-semibold">Voice message</p>
-            <p className="text-xs text-white/50">Translate a recorded message</p>
+    <main className="bg-app min-h-dvh">
+      <div className="pt-safe pb-safe mx-auto flex min-h-dvh w-full max-w-md flex-col gap-5 px-5">
+        <PageHeader title="Voice message" subtitle="Translate a recorded message" />
+
+        <section className={cx(card, 'flex flex-col gap-4 p-4')} aria-label="Languages">
+          <fieldset className="min-w-0">
+            <FieldLabel>Message is in</FieldLabel>
+            <Segmented
+              label="Message is in"
+              value={source}
+              onChange={setSource}
+              options={languageOptions}
+            />
+          </fieldset>
+          <div className="-my-2 flex justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                setSource(target);
+                setTarget(source);
+              }}
+              aria-label="Swap languages"
+              className="grid h-8 w-8 place-items-center rounded-full border border-line-strong bg-raised text-muted transition-colors hover:text-fg"
+            >
+              <SwapIcon className="h-4 w-4 rotate-90" />
+            </button>
           </div>
-        </header>
-        <LanguageRow label="Message is in" value={source} onChange={setSource} />
-        <LanguageRow label="Translate to" value={target} onChange={setTarget} />
-        <fieldset>
-          <legend className="mb-1.5 text-xs font-semibold tracking-wider text-white/50 uppercase">
-            Speaker (for Arabic grammar and the voice)
-          </legend>
-          <div className="flex gap-1.5">
-            {(['male', 'female'] as const).map((g) => (
-              <button
-                key={g}
-                type="button"
-                aria-pressed={gender === g}
-                onClick={() => setGender(g)}
-                className={`flex-1 rounded-xl px-2 py-2 text-sm ${gender === g ? 'bg-white text-gray-900' : 'bg-white/5 text-white/70'}`}
-              >
-                {g === 'male' ? 'Male · راجل' : 'Female · ست'}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+          <fieldset className="min-w-0">
+            <FieldLabel>Translate to</FieldLabel>
+            <Segmented
+              label="Translate to"
+              value={target}
+              onChange={setTarget}
+              options={languageOptions}
+            />
+          </fieldset>
+          <fieldset>
+            <FieldLabel>Speaker</FieldLabel>
+            <Segmented
+              label="Speaker"
+              value={gender}
+              onChange={setGender}
+              options={[
+                { value: 'male', label: 'Male · راجل' },
+                { value: 'female', label: 'Female · ست' },
+              ]}
+            />
+            <Hint>Used for Arabic grammar and the translated voice.</Hint>
+          </fieldset>
+        </section>
+
         {!ok && (
-          <p role="alert" className="text-sm text-amber-200">
+          <Callout tone="warn" role="alert">
             One side must be Egyptian Arabic and the other English or French.
-          </p>
+          </Callout>
         )}
 
-        <div className="flex gap-2">
-          <button
-            type="button"
-            disabled={!ok || busy}
-            onClick={() => void toggleRecord()}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-2xl p-4 font-semibold disabled:opacity-40 ${recording ? 'animate-pulse bg-red-500' : 'bg-gradient-to-r from-indigo-500 to-violet-500'}`}
-          >
-            <MicIcon className="h-5 w-5" />
-            {recording ? 'Stop and translate' : 'Record'}
-          </button>
-          <label
-            className={`flex flex-1 cursor-pointer items-center justify-center rounded-2xl bg-white/10 p-4 font-semibold ring-1 ring-white/15 ${!ok || busy || recording ? 'pointer-events-none opacity-40' : ''}`}
-          >
-            📎 Upload file
-            <input
-              type="file"
-              accept="audio/*,.opus,.ogg,.m4a,.mp3,.wav,.webm"
-              className="sr-only"
-              aria-label="Upload a voice message"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (f) void send(f);
-              }}
-            />
-          </label>
-        </div>
-        <p className="-mt-3 text-xs text-white/40">
-          Up to 2 minutes or 15 MB, e.g. a WhatsApp voice note. The audio is translated in memory
-          and never stored.
-        </p>
+        <section aria-label="Record or upload" className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            <Button
+              variant={recording ? 'danger' : 'primary'}
+              size="lg"
+              disabled={locked}
+              onClick={() => void toggleRecord()}
+              aria-pressed={recording}
+              className="flex-1"
+            >
+              {recording ? (
+                <>
+                  <StopIcon className="h-4 w-4" />
+                  Stop and translate
+                </>
+              ) : (
+                <>
+                  <MicIcon className="h-5 w-5" />
+                  Record
+                </>
+              )}
+            </Button>
+            <label
+              className={cx(
+                buttonClass('secondary', 'lg'),
+                'flex-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text',
+                (locked || recording) && 'pointer-events-none opacity-45',
+              )}
+            >
+              <PaperclipIcon className="h-[18px] w-[18px]" />
+              Upload file
+              <input
+                type="file"
+                accept="audio/*,.opus,.ogg,.m4a,.mp3,.wav,.webm"
+                className="sr-only"
+                aria-label="Upload a voice message"
+                disabled={locked || recording}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) void send(f);
+                }}
+              />
+            </label>
+          </div>
+          {recording ? (
+            <p
+              role="status"
+              className="flex items-center justify-center gap-2 text-[13px] text-danger-text"
+            >
+              <span className="h-2 w-2 animate-pulse rounded-full bg-danger" aria-hidden="true" />
+              Recording <Elapsed since={recordStart} />
+              <span className="text-subtle">/ 2:00</span>
+            </p>
+          ) : (
+            <p className="text-center text-[13px] text-subtle">
+              Up to 2 minutes or 15 MB, e.g. a WhatsApp voice note. Translated in memory and never
+              stored.
+            </p>
+          )}
+        </section>
 
         {busy && (
-          <p className="flex items-center gap-2 text-sm text-white/70">
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+          <div role="status" className={cx(card, 'flex items-center gap-3 p-4 text-sm text-muted')}>
+            <Spinner />
             Transcribing and translating…
-          </p>
+          </div>
         )}
         {error && (
-          <p role="alert" className="rounded-xl bg-red-500/15 p-3 text-sm text-red-200">
+          <Callout tone="danger" role="alert" title="Couldn't translate this message">
             {error}
-          </p>
+          </Callout>
         )}
+
         {result && (
-          <section className="animate-fade-up flex flex-col gap-3 rounded-3xl bg-white/5 p-4 ring-1 ring-white/10">
-            <div>
-              <p className="text-xs font-semibold tracking-wider text-white/50 uppercase">
-                Transcript
-              </p>
-              <p dir="auto" className="text-sm text-white/80">
+          <section
+            aria-label="Result"
+            className={cx(card, 'animate-fade-up flex flex-col divide-y divide-line')}
+          >
+            <div className="p-4">
+              <h2 className="mb-1 text-[13px] font-medium text-subtle">
+                Transcript · {LANGUAGE_NATIVE_LABELS[source]}
+              </h2>
+              <p dir="auto" className="text-sm leading-relaxed text-muted">
                 {result.transcript}
               </p>
             </div>
-            <div>
-              <p className="text-xs font-semibold tracking-wider text-white/50 uppercase">
-                Translation
-              </p>
-              <p dir="auto" className="text-lg leading-snug font-medium">
-                {result.translation}
-              </p>
+            <div className="flex flex-col gap-3 p-4">
+              <div>
+                <h2 className="mb-1 text-[13px] font-medium text-accent-text">
+                  Translation · {LANGUAGE_NATIVE_LABELS[target]}
+                </h2>
+                <p dir="auto" className="text-lg leading-snug font-medium">
+                  {result.translation}
+                </p>
+              </div>
+              {result.warnings.length > 0 && (
+                <Callout tone="warn" title="Check before trusting this translation">
+                  <span className="text-[13px]">
+                    {result.warnings.map((w) => w.detail).join(' ')}
+                  </span>
+                </Callout>
+              )}
+              {result.sensitive && (
+                <p className="flex gap-1.5 text-xs text-info-text" dir="auto">
+                  <InfoIcon className="mt-px h-3.5 w-3.5 shrink-0" />
+                  {AUTOMATIC_TRANSLATION_NOTE[target]}
+                </p>
+              )}
             </div>
-            {result.warnings.length > 0 && (
-              <p className="rounded-xl bg-amber-400/20 p-2 text-xs text-amber-100">
-                ⚠ Check before trusting this translation:{' '}
-                {result.warnings.map((w) => w.detail).join(' ')}
-              </p>
-            )}
-            {result.sensitive && (
-              <p className="text-xs text-sky-200" dir="auto">
-                ⓘ {AUTOMATIC_TRANSLATION_NOTE[target]}
-              </p>
-            )}
             {result.audio && (
-              <>
+              <div className="flex flex-col gap-3 p-4">
                 <audio
                   controls
                   autoPlay={result.warnings.length === 0}
                   src={`data:audio/mpeg;base64,${result.audio}`}
-                  className="w-full"
+                  className="h-10 w-full"
+                  aria-label="Translated voice"
                 />
                 <a
                   download="translated-message.mp3"
                   href={`data:audio/mpeg;base64,${result.audio}`}
-                  className="text-center text-sm text-indigo-300 underline"
+                  className={cx(buttonClass('secondary', 'sm'), 'self-start')}
                 >
-                  Download translated voice (MP3)
+                  <DownloadIcon className="h-4 w-4" />
+                  Download MP3
                 </a>
-              </>
+              </div>
             )}
           </section>
         )}
 
-        <EmergencyNotice />
-        <a href="/" className="mt-auto p-2 pb-4 text-center text-sm text-white/50">
-          Back to video call
-        </a>
+        <div className="mt-auto pt-2 pb-4">
+          <EmergencyNotice />
+        </div>
       </div>
     </main>
   );

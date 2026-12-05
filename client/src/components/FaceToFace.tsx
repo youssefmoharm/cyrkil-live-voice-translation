@@ -2,6 +2,7 @@ import {
   AI_DISCLOSURE,
   AUTOMATIC_TRANSLATION_NOTE,
   isSupportedDirection,
+  LANGUAGE_LABELS,
   LANGUAGE_NATIVE_LABELS,
   LanguageSchema,
   type Gender,
@@ -11,8 +12,28 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { Recognizer } from '../call/recognizer.ts';
 import { loadGlossary } from './GlossaryEditor.tsx';
-import { MicIcon, SendIcon } from './icons.tsx';
-import { EmergencyNotice, Logo } from './Lobby.tsx';
+import {
+  AlertIcon,
+  CloseIcon,
+  InfoIcon,
+  MicIcon,
+  SendIcon,
+  SmartphoneIcon,
+  StopIcon,
+  VolumeIcon,
+} from './icons.tsx';
+import {
+  Button,
+  Callout,
+  card,
+  cx,
+  EmergencyNotice,
+  FieldLabel,
+  inputClass,
+  LanguageMark,
+  PageHeader,
+  Segmented,
+} from './ui.tsx';
 
 type Side = 'top' | 'bottom';
 interface Person {
@@ -58,38 +79,45 @@ const player = {
   },
 };
 
-function PersonPicker(props: { title: string; value: Person; onChange: (p: Person) => void }) {
+function PersonPicker(props: {
+  title: string;
+  detail: string;
+  value: Person;
+  onChange: (p: Person) => void;
+}) {
   return (
-    <fieldset className="flex min-w-0 flex-col gap-2 rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
-      <legend className="px-1 text-xs font-semibold tracking-wider text-white/50 uppercase">
-        {props.title}
-      </legend>
-      <div className="flex gap-1.5">
-        {LanguageSchema.options.map((l) => (
-          <button
-            key={l}
-            type="button"
-            aria-pressed={props.value.language === l}
-            onClick={() => props.onChange({ ...props.value, language: l })}
-            className={`flex-1 rounded-xl px-2 py-2 text-sm ${props.value.language === l ? 'bg-white text-gray-900' : 'bg-white/5 text-white/70'}`}
-            dir="auto"
-          >
-            {LANGUAGE_NATIVE_LABELS[l]}
-          </button>
-        ))}
+    <fieldset className={cx(card, 'flex min-w-0 flex-col gap-4 p-4')}>
+      <legend className="sr-only">{props.title}</legend>
+      <div className="flex items-center gap-3">
+        <LanguageMark code={props.value.language} active />
+        <div className="min-w-0">
+          <p className="text-[15px] font-medium">{props.title}</p>
+          <p className="text-[13px] text-subtle">{props.detail}</p>
+        </div>
       </div>
-      <div className="flex gap-1.5">
-        {(['male', 'female'] as const).map((g) => (
-          <button
-            key={g}
-            type="button"
-            aria-pressed={props.value.gender === g}
-            onClick={() => props.onChange({ ...props.value, gender: g })}
-            className={`flex-1 rounded-xl px-2 py-1.5 text-xs ${props.value.gender === g ? 'bg-white text-gray-900' : 'bg-white/5 text-white/70'}`}
-          >
-            {g === 'male' ? 'Male · راجل' : 'Female · ست'}
-          </button>
-        ))}
+      <div>
+        <FieldLabel as="p">Speaks</FieldLabel>
+        <Segmented
+          label={`${props.title}: language`}
+          value={props.value.language}
+          onChange={(language) => props.onChange({ ...props.value, language })}
+          options={LanguageSchema.options.map((l) => ({
+            value: l,
+            label: <span dir="auto">{LANGUAGE_NATIVE_LABELS[l]}</span>,
+          }))}
+        />
+      </div>
+      <div>
+        <FieldLabel as="p">Is</FieldLabel>
+        <Segmented
+          label={`${props.title}: gender`}
+          value={props.value.gender}
+          onChange={(gender) => props.onChange({ ...props.value, gender })}
+          options={[
+            { value: 'male', label: 'Male · راجل' },
+            { value: 'female', label: 'Female · ست' },
+          ]}
+        />
       </div>
     </fieldset>
   );
@@ -107,51 +135,98 @@ function Half(props: {
   onPlay: (line: Line) => void;
 }) {
   const [typed, setTyped] = useState('');
-  const end = useRef<HTMLDivElement | null>(null);
+  const end = useRef<HTMLLIElement | null>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
   }, [props.lines]);
   const top = props.side === 'top';
+  const name = top ? 'Across the table' : 'Holding the phone';
   return (
     <section
-      className={`flex min-h-0 flex-1 flex-col gap-2 p-3 ${top ? 'rotate-180 bg-indigo-950/40' : ''}`}
+      className={cx('flex min-h-0 flex-1 flex-col gap-2 p-3', top && 'rotate-180')}
       aria-label={top ? 'Person across the table' : 'Person holding the phone'}
     >
-      <ol className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+      <header className="flex items-center gap-2.5 px-1">
+        <LanguageMark code={props.me.language} active={props.listening} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium" dir="auto">
+            {LANGUAGE_NATIVE_LABELS[props.me.language]}
+          </p>
+          <p className="truncate text-xs text-subtle">{name}</p>
+        </div>
+        {props.listening && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-danger/30 bg-danger/10 px-2 py-0.5 text-[11px] font-medium text-danger-text">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-danger" aria-hidden="true" />
+            Listening
+          </span>
+        )}
+      </header>
+
+      <ol
+        role="log"
+        aria-label={`Conversation (${name})`}
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-0.5"
+      >
+        {props.lines.length === 0 && (
+          <li className="m-auto max-w-64 text-center text-[13px] text-subtle">
+            {props.speech
+              ? 'Tap the microphone and speak. The translation appears on the other side.'
+              : 'Type below. The translation appears on the other side.'}
+          </li>
+        )}
         {props.lines.map((l) => {
           const mine = l.by === props.side;
           return (
             <li
               key={l.id}
               dir="auto"
-              className={`max-w-[88%] rounded-2xl px-3 py-2 ${mine ? 'self-end bg-indigo-600/70 text-sm text-white/80' : 'self-start bg-white/10 ring-1 ring-white/10'}`}
+              className={cx(
+                'max-w-[88%] rounded-2xl border px-3.5 py-2.5 break-words',
+                mine
+                  ? 'self-end rounded-br-md border-accent/30 bg-accent/[0.14] text-sm text-fg/85'
+                  : 'self-start rounded-bl-md border-line bg-raised',
+              )}
             >
               {mine ? (
                 l.original
               ) : l.status === 'translating' ? (
-                <span className="text-white/50">…</span>
+                <span className="typing-dots text-muted" aria-label="Translating">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              ) : l.status === 'failed' ? (
+                <span className="flex items-center gap-2 text-sm text-danger-text">
+                  <AlertIcon className="h-4 w-4 shrink-0" />
+                  {l.translation}
+                </span>
               ) : (
                 <>
                   <span className="block text-lg leading-snug font-medium">
                     {l.translation ?? '—'}
                   </span>
                   {l.warnings.length > 0 && (
-                    <span className="mt-1 block rounded-lg bg-amber-400/20 p-1.5 text-xs text-amber-100">
-                      ⚠ {l.warnings.map((w) => w.detail).join(' ')}{' '}
+                    <span className="mt-2 block rounded-xl border border-warn/25 bg-warn/[0.08] p-2.5 text-[13px] text-fg/85">
+                      <span className="flex items-start gap-1.5">
+                        <AlertIcon className="mt-px h-4 w-4 shrink-0 text-warn-text" />
+                        <span>{l.warnings.map((w) => w.detail).join(' ')}</span>
+                      </span>
                       {l.audio && (
                         <button
                           type="button"
                           onClick={() => props.onPlay(l)}
-                          className="ml-1 rounded-full bg-amber-300 px-2 font-semibold text-gray-900"
+                          className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-warn px-3 text-xs font-semibold text-gray-950 transition-colors hover:bg-warn-text"
                         >
+                          <VolumeIcon className="h-3.5 w-3.5" />
                           Play anyway
                         </button>
                       )}
                     </span>
                   )}
                   {l.sensitive && (
-                    <span className="mt-1 block text-xs text-sky-200">
-                      ⓘ {AUTOMATIC_TRANSLATION_NOTE[props.me.language]}
+                    <span className="mt-1.5 flex gap-1.5 text-xs text-info-text">
+                      <InfoIcon className="mt-px h-3.5 w-3.5 shrink-0" />
+                      {AUTOMATIC_TRANSLATION_NOTE[props.me.language]}
                     </span>
                   )}
                 </>
@@ -159,18 +234,29 @@ function Half(props: {
             </li>
           );
         })}
-        <div ref={end} />
+        <li ref={end} aria-hidden="true" className="h-0" />
       </ol>
+
       <div className="flex items-center gap-2">
         {props.speech && (
           <button
             type="button"
             onClick={props.onSpeak}
             aria-label={props.listening ? 'Stop listening' : 'Tap to speak'}
-            className={`flex h-14 shrink-0 items-center gap-2 rounded-full px-5 font-semibold ${props.listening ? 'animate-pulse bg-red-500' : 'bg-gradient-to-r from-indigo-500 to-violet-500'}`}
+            aria-pressed={props.listening}
+            className={cx(
+              'inline-flex h-13 shrink-0 items-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white transition-colors',
+              props.listening
+                ? 'bg-danger hover:bg-danger-hover'
+                : 'bg-accent hover:bg-accent-hover',
+            )}
           >
-            <MicIcon className="h-5 w-5" />
-            {props.listening ? 'Listening…' : LANGUAGE_NATIVE_LABELS[props.me.language]}
+            {props.listening ? <StopIcon className="h-4 w-4" /> : <MicIcon className="h-5 w-5" />}
+            {props.listening ? (
+              'Stop'
+            ) : (
+              <span dir="auto">{LANGUAGE_NATIVE_LABELS[props.me.language]}</span>
+            )}
           </button>
         )}
         <form
@@ -187,14 +273,15 @@ function Half(props: {
             dir="auto"
             placeholder={props.speech ? 'or type' : 'Type here'}
             aria-label={`Type (${props.side})`}
-            className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-3 text-base ring-1 ring-white/10 placeholder:text-white/40 focus:outline-none"
+            className={cx(inputClass, 'flex-1 rounded-full px-4')}
           />
           <button
             type="submit"
             aria-label={`Send (${props.side})`}
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/10"
+            disabled={!typed.trim()}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line-strong bg-raised text-fg transition-colors hover:bg-[#1e222c] disabled:text-subtle"
           >
-            <SendIcon className="h-5 w-5" />
+            <SendIcon className="h-[18px] w-[18px]" />
           </button>
         </form>
       </div>
@@ -289,7 +376,7 @@ export function FaceToFace() {
       update(id, { ...out, status: held ? 'held' : 'done' });
       if (!held) player.play(out.audio);
     } catch {
-      update(id, { status: 'failed', translation: '⚠ Translation failed, please repeat.' });
+      update(id, { status: 'failed', translation: 'Translation failed, please repeat.' });
     }
   }
 
@@ -336,51 +423,47 @@ export function FaceToFace() {
 
   if (stage === 'setup') {
     return (
-      <main className="bg-app min-h-dvh text-white">
-        <div className="pt-safe pb-safe mx-auto flex min-h-dvh max-w-md flex-col gap-5 px-5">
-          <header className="flex items-center gap-3 pt-4">
-            <Logo />
-            <div>
-              <p className="text-lg leading-tight font-semibold">Face-to-face mode</p>
-              <p className="text-xs text-white/50">One phone on the table, two languages</p>
-            </div>
-          </header>
-          <p className="text-sm text-white/60">
-            Put the phone flat between you. Each person taps their own half to speak; the
-            translation appears on the other half, turned to face the other person, and is spoken
-            aloud.
-          </p>
+      <main className="bg-app min-h-dvh">
+        <div className="pt-safe pb-safe mx-auto flex min-h-dvh w-full max-w-md flex-col gap-5 px-5">
+          <PageHeader title="Face-to-face" subtitle="One phone on the table, two languages" />
+          <Callout icon={SmartphoneIcon}>
+            <span className="text-[13px] text-muted">
+              Put the phone flat between you. Each person taps their own half to speak. The
+              translation appears on the other half, turned to face the other person, and is spoken
+              aloud.
+            </span>
+          </Callout>
           <PersonPicker
-            title="Across the table (top)"
+            title="Across the table"
+            detail="Uses the top half (shown upside down)"
             value={people.top}
             onChange={(top) => setPeople({ ...people, top })}
           />
           <PersonPicker
-            title="Holding the phone (bottom)"
+            title="Holding the phone"
+            detail="Uses the bottom half"
             value={people.bottom}
             onChange={(bottom) => setPeople({ ...people, bottom })}
           />
           {!pairOk && (
-            <p role="alert" className="text-sm text-amber-200">
+            <Callout tone="warn" role="alert">
               One person must speak Egyptian Arabic and the other English or French.
-            </p>
+            </Callout>
           )}
           <EmergencyNotice />
-          <div className="mt-auto flex flex-col gap-2 pb-4">
-            <button
-              type="button"
+          <div className="mt-auto pt-2 pb-4">
+            <Button
+              variant="primary"
+              size="lg"
               disabled={!pairOk}
+              className="w-full"
               onClick={() => {
                 player.unlock();
                 setStage('consent');
               }}
-              className="rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-500 p-4 text-lg font-semibold disabled:opacity-40"
             >
               Continue
-            </button>
-            <a href="/" className="p-2 text-center text-sm text-white/50">
-              Back to video call
-            </a>
+            </Button>
           </div>
         </div>
       </main>
@@ -389,27 +472,35 @@ export function FaceToFace() {
 
   if (stage === 'consent') {
     return (
-      <main className="flex h-dvh flex-col bg-[#05060f] text-white">
+      <main className="flex h-dvh flex-col bg-canvas">
         {(['top', 'bottom'] as const).map((side) => (
           <section
             key={side}
-            className={`flex flex-1 items-center justify-center p-6 ${side === 'top' ? 'rotate-180' : ''}`}
+            className={cx(
+              'flex flex-1 items-center justify-center p-5',
+              side === 'top' && 'rotate-180',
+            )}
           >
-            <p className="max-w-sm text-center text-lg leading-snug" dir="auto">
-              {AI_DISCLOSURE[people[side].language]}
-            </p>
+            <div className={cx(card, 'max-w-sm p-5 text-center')}>
+              <p className="mb-2 text-xs font-medium text-accent-text">
+                {LANGUAGE_LABELS[people[side].language]}
+              </p>
+              <p className="text-lg leading-snug" dir="auto">
+                {AI_DISCLOSURE[people[side].language]}
+              </p>
+            </div>
           </section>
         ))}
         <div className="pb-safe flex gap-2 px-4">
-          <button
-            type="button"
-            onClick={() => setStage('live')}
-            className="flex-1 rounded-2xl bg-indigo-600 p-4 font-semibold"
-          >
+          <Button variant="primary" size="lg" className="flex-1" onClick={() => setStage('live')}>
             We both agree · موافقين · D'accord
-          </button>
-          <a href="/" className="rounded-2xl bg-white/10 p-4">
-            ✕
+          </Button>
+          <a
+            href="/"
+            aria-label="Cancel and go back"
+            className="grid h-13 w-13 shrink-0 place-items-center rounded-xl border border-line-strong bg-raised text-muted transition-colors hover:text-fg"
+          >
+            <CloseIcon className="h-5 w-5" />
           </a>
         </div>
       </main>
@@ -417,33 +508,52 @@ export function FaceToFace() {
   }
 
   return (
-    <main className="flex h-dvh flex-col bg-[#05060f] text-white">
-      {(['top', 'bottom'] as const).map((side, i) => (
-        <div
-          key={side}
-          className={`flex min-h-0 flex-1 flex-col ${i === 0 ? 'border-b border-white/15' : ''}`}
+    <main className="flex h-dvh flex-col bg-canvas">
+      <div className="flex min-h-0 flex-1 flex-col bg-accent/[0.05]">
+        <Half
+          side="top"
+          me={people.top}
+          lines={lines}
+          listening={listening === 'top'}
+          speech={speech}
+          onSpeak={() => void speak('top')}
+          onType={(t) => void translate('top', t)}
+          onPlay={(l) => {
+            update(l.id, { status: 'done' });
+            player.play(l.audio);
+          }}
+        />
+      </div>
+      <div className="flex items-center gap-2 border-y border-line bg-surface px-3 py-1.5">
+        <p
+          className="min-w-0 flex-1 truncate text-xs text-warn-text"
+          role={error ? 'alert' : undefined}
         >
-          <Half
-            side={side}
-            me={people[side]}
-            lines={lines}
-            listening={listening === side}
-            speech={speech}
-            onSpeak={() => void speak(side)}
-            onType={(t) => void translate(side, t)}
-            onPlay={(l) => {
-              update(l.id, { status: 'done' });
-              player.play(l.audio);
-            }}
-          />
-        </div>
-      ))}
-      {error && (
-        <p className="bg-amber-400/15 px-3 py-1.5 text-center text-xs text-amber-100">{error}</p>
-      )}
-      <a href="/" className="pb-safe bg-black/40 py-1 text-center text-xs text-white/50">
-        End face-to-face
-      </a>
+          {error}
+        </p>
+        <a
+          href="/"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-white/5 hover:text-fg"
+        >
+          <CloseIcon className="h-3.5 w-3.5" />
+          End
+        </a>
+      </div>
+      <div className="pb-safe flex min-h-0 flex-1 flex-col">
+        <Half
+          side="bottom"
+          me={people.bottom}
+          lines={lines}
+          listening={listening === 'bottom'}
+          speech={speech}
+          onSpeak={() => void speak('bottom')}
+          onType={(t) => void translate('bottom', t)}
+          onPlay={(l) => {
+            update(l.id, { status: 'done' });
+            player.play(l.audio);
+          }}
+        />
+      </div>
     </main>
   );
 }

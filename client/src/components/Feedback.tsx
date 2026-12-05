@@ -1,8 +1,8 @@
 import { FEEDBACK_ISSUE_LABELS, FEEDBACK_ISSUES, type FeedbackIssue } from '@cyrkil/shared';
 import { useState } from 'react';
 import type { CallSummary } from '../call/session.ts';
-import { CheckIcon, StarIcon } from './icons.tsx';
-import { Logo } from './Lobby.tsx';
+import { CheckIcon, FileTextIcon, StarIcon } from './icons.tsx';
+import { buttonClass, Button, Callout, card, cx, Logo, PrivacyLink, Spinner } from './ui.tsx';
 
 const RATING_WORDS = ['', 'Bad', 'Poor', 'Okay', 'Good', 'Great'];
 
@@ -12,21 +12,6 @@ export function formatDuration(totalSec: number): string {
   const s = totalSec % 60;
   const mm = h ? String(m).padStart(2, '0') : String(m);
   return `${h ? `${h}:` : ''}${mm}:${String(s).padStart(2, '0')}`;
-}
-
-function NewCallButton({ primary = true }: { primary?: boolean }) {
-  return (
-    <a
-      href="/"
-      className={`block rounded-2xl p-4 text-center text-base font-semibold transition active:scale-[0.98] ${
-        primary
-          ? 'bg-gradient-to-r from-indigo-500 to-violet-500 shadow-lg shadow-indigo-900/40'
-          : 'bg-white/10'
-      }`}
-    >
-      New call
-    </a>
-  );
 }
 
 /**
@@ -64,39 +49,43 @@ export function CallEnded(props: {
   }
 
   const askFeedback = summary.wasLive && state !== 'skipped';
+  const newCallPrimary = !askFeedback || state === 'sent';
 
   return (
-    <main className="bg-app min-h-dvh text-white">
-      <div className="pt-safe pb-safe mx-auto flex min-h-dvh max-w-md flex-col px-5">
-        <header className="animate-fade-up flex flex-col items-center pt-10 text-center">
+    <main className="bg-app min-h-dvh">
+      <div className="pt-safe pb-safe mx-auto flex min-h-dvh w-full max-w-md flex-col px-5">
+        <header className="animate-fade-up flex flex-col items-center pt-12 text-center">
           <Logo size="lg" />
           <h1 className="mt-5 text-2xl font-semibold tracking-tight">Call ended</h1>
-          {props.reason && <p className="mt-1 text-sm text-white/60">{props.reason}</p>}
+          {props.reason && <p className="mt-1.5 text-sm text-muted">{props.reason}</p>}
           {summary.wasLive && (
-            <dl className="mt-5 grid w-full grid-cols-2 gap-2">
-              <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
-                <dt className="text-xs text-white/50">Duration</dt>
-                <dd className="text-xl font-semibold tabular-nums">
+            <dl className="mt-6 grid w-full grid-cols-2 gap-2.5">
+              <div className={cx(card, 'p-4 text-left')}>
+                <dt className="text-[13px] text-subtle">Duration</dt>
+                <dd className="mt-0.5 text-2xl font-semibold tracking-tight tabular-nums">
                   {formatDuration(summary.durationSec)}
                 </dd>
               </div>
-              <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
-                <dt className="text-xs text-white/50">Sentences translated</dt>
-                <dd className="text-xl font-semibold tabular-nums">{summary.translations}</dd>
+              <div className={cx(card, 'p-4 text-left')}>
+                <dt className="text-[13px] text-subtle">Sentences translated</dt>
+                <dd className="mt-0.5 text-2xl font-semibold tracking-tight tabular-nums">
+                  {summary.translations}
+                </dd>
               </div>
             </dl>
           )}
         </header>
 
         {summary.summaryText && (
-          <section className="animate-fade-up mt-6 rounded-3xl bg-white/5 p-4 ring-1 ring-white/10">
-            <h2 className="mb-1 text-xs font-semibold tracking-wider text-white/50 uppercase">
+          <section className={cx(card, 'animate-fade-up mt-4 p-4')}>
+            <h2 className="mb-2 flex items-center gap-2 text-[13px] font-medium text-muted">
+              <FileTextIcon className="h-4 w-4" />
               Call summary
             </h2>
-            <p className="text-sm whitespace-pre-line" dir="auto">
+            <p className="text-sm leading-relaxed whitespace-pre-line" dir="auto">
               {summary.summaryText}
             </p>
-            <p className="mt-2 text-xs text-white/40">
+            <p className="mt-3 text-xs text-subtle">
               Shown on this phone only. The server forgot the call when it ended.
             </p>
           </section>
@@ -105,17 +94,19 @@ export function CallEnded(props: {
         {askFeedback && state !== 'sent' && (
           <section
             aria-labelledby="feedback-title"
-            className="animate-fade-up mt-6 flex flex-col gap-5 rounded-3xl bg-white/5 p-5 ring-1 ring-white/10"
+            className={cx(card, 'animate-fade-up mt-4 flex flex-col gap-5 p-5')}
           >
             <div className="text-center">
-              <h2 id="feedback-title" className="text-lg font-semibold">
+              <h2 id="feedback-title" className="text-[17px] font-semibold">
                 How was the call?
               </h2>
-              <p className="text-xs text-white/50">Your rating helps us improve the translation.</p>
+              <p className="mt-0.5 text-[13px] text-subtle">
+                Your rating helps us improve the translation.
+              </p>
             </div>
 
             <div className="flex flex-col items-center gap-1">
-              <div className="flex gap-1" role="radiogroup" aria-label="Rating">
+              <div className="flex gap-0.5" role="radiogroup" aria-label="Rating">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
                     key={n}
@@ -124,22 +115,27 @@ export function CallEnded(props: {
                     aria-checked={rating === n}
                     aria-label={`${n} star${n > 1 ? 's' : ''}: ${RATING_WORDS[n]}`}
                     onClick={() => setRating(n)}
-                    className="p-1.5 transition active:scale-90"
+                    className="rounded-lg p-1.5 transition-transform active:scale-90"
                   >
                     <StarIcon
                       filled={n <= rating}
-                      className={`h-10 w-10 ${n <= rating ? 'animate-pop text-amber-300' : 'text-white/25'}`}
+                      className={cx(
+                        'h-9 w-9 transition-colors',
+                        n <= rating ? 'animate-pop text-warn' : 'text-white/20 hover:text-white/35',
+                      )}
                     />
                   </button>
                 ))}
               </div>
-              <p className="h-5 text-sm font-medium text-amber-200">{RATING_WORDS[rating]}</p>
+              <p className="h-5 text-sm font-medium text-warn-text" aria-live="polite">
+                {RATING_WORDS[rating]}
+              </p>
             </div>
 
             {rating > 0 && (
-              <div className="animate-fade-up flex flex-col gap-4">
+              <div className="animate-fade-up flex flex-col gap-5">
                 <fieldset>
-                  <legend className="mb-2 text-sm font-medium text-white/80">
+                  <legend className="mb-2.5 text-sm font-medium">
                     {rating >= 4 ? 'Anything we could do better?' : 'What went wrong?'}
                   </legend>
                   <div className="flex flex-wrap gap-2">
@@ -151,13 +147,14 @@ export function CallEnded(props: {
                           type="button"
                           aria-pressed={on}
                           onClick={() => toggle(issue)}
-                          className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-sm ring-1 transition ${
+                          className={cx(
+                            'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors',
                             on
-                              ? 'bg-indigo-500/25 text-indigo-100 ring-indigo-400'
-                              : 'bg-white/5 text-white/70 ring-white/15 active:bg-white/10'
-                          }`}
+                              ? 'border-accent/70 bg-accent/15 text-fg'
+                              : 'border-line-strong bg-raised text-muted hover:text-fg',
+                          )}
                         >
-                          {on && <CheckIcon className="h-3.5 w-3.5" />}
+                          {on && <CheckIcon className="h-3.5 w-3.5 text-accent-text" />}
                           {FEEDBACK_ISSUE_LABELS[issue]}
                         </button>
                       );
@@ -166,8 +163,8 @@ export function CallEnded(props: {
                 </fieldset>
 
                 <label className="flex flex-col gap-2">
-                  <span className="text-sm font-medium text-white/80">
-                    Comments <span className="font-normal text-white/40">(optional)</span>
+                  <span className="text-sm font-medium">
+                    Comments <span className="font-normal text-subtle">(optional)</span>
                   </span>
                   <textarea
                     value={comment}
@@ -176,54 +173,65 @@ export function CallEnded(props: {
                     rows={3}
                     dir="auto"
                     placeholder="Tell us what happened…"
-                    className="resize-none rounded-2xl bg-black/30 p-3 text-base ring-1 ring-white/10 placeholder:text-white/30 focus:ring-2 focus:ring-indigo-400 focus:outline-none"
+                    className="resize-none rounded-xl border border-line-strong bg-raised p-3 text-base placeholder:text-subtle hover:border-white/20 focus:border-accent-text focus:outline-none"
                   />
                 </label>
               </div>
             )}
 
             {error && (
-              <p role="alert" className="rounded-xl bg-red-500/15 p-3 text-sm text-red-200">
+              <Callout tone="danger" role="alert">
                 {error}
-              </p>
+              </Callout>
             )}
 
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
+            <div className="flex flex-col gap-1">
+              <Button
+                variant="primary"
                 disabled={rating === 0 || state === 'sending'}
                 onClick={send}
-                className="rounded-2xl bg-white p-3.5 font-semibold text-gray-900 transition active:scale-[0.98] disabled:opacity-40"
+                className="w-full"
               >
-                {state === 'sending' ? 'Sending…' : 'Send feedback'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setState('skipped')}
-                className="p-2 text-sm text-white/50"
-              >
+                {state === 'sending' ? (
+                  <>
+                    <Spinner />
+                    Sending…
+                  </>
+                ) : (
+                  'Send feedback'
+                )}
+              </Button>
+              <Button variant="ghost" onClick={() => setState('skipped')} className="w-full">
                 Skip
-              </button>
+              </Button>
             </div>
           </section>
         )}
 
         {state === 'sent' && (
-          <section className="animate-fade-up mt-6 flex flex-col items-center gap-2 rounded-3xl bg-emerald-400/10 p-6 text-center ring-1 ring-emerald-400/25">
-            <span className="animate-pop grid h-12 w-12 place-items-center rounded-full bg-emerald-400 text-gray-900">
-              <CheckIcon className="h-7 w-7" />
+          <section
+            role="status"
+            className="animate-fade-up mt-4 flex flex-col items-center gap-2 rounded-2xl border border-ok/25 bg-ok/[0.07] p-6 text-center"
+          >
+            <span className="animate-pop grid h-11 w-11 place-items-center rounded-full bg-ok text-gray-950">
+              <CheckIcon className="h-6 w-6" />
             </span>
-            <p className="text-lg font-semibold">Thanks for your feedback!</p>
-            <p className="text-sm text-white/60">It helps make every call better.</p>
+            <p className="text-[17px] font-semibold">Thanks for your feedback</p>
+            <p className="text-sm text-muted">It helps make every call better.</p>
           </section>
         )}
 
-        <a href="/?mode=privacy" className="mt-6 text-center text-xs text-white/45 underline">
-          🔒 See what was kept and what was deleted
-        </a>
+        <div className="mt-6 flex justify-center">
+          <PrivacyLink label="See what was kept and what was deleted" />
+        </div>
 
-        <div className="mt-auto pt-8">
-          <NewCallButton primary={!askFeedback || state === 'sent'} />
+        <div className="mt-auto pt-8 pb-2">
+          <a
+            href="/"
+            className={cx(buttonClass(newCallPrimary ? 'primary' : 'secondary', 'lg'), 'w-full')}
+          >
+            New call
+          </a>
         </div>
       </div>
     </main>
