@@ -539,15 +539,16 @@ Open http://localhost:5173 in two browser windows: start a call in one, open the
 | Variable | Used for |
 |---|---|
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Speech recognition (browser token) and TTS |
-| `GROQ_API_KEY`, `GROQ_MODEL` | Translation (default provider, `llama-3.3-70b-versatile`) |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Translation fallback |
-| `TRANSLATION_PROVIDER` | `groq` (default) or `gemini`: which one is tried first |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Translation, main provider (Groq free tier; model defaults to `llama-3.3-70b-versatile`) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Translation fallback, used when Groq fails or is rate limited (model defaults to `gemini-3.6-flash`) |
+| `TRANSLATION_PROVIDER` | `groq` (default) or `gemini`: which one is tried first when both keys are set |
 | `METERED_DOMAIN`, `METERED_API_KEY` | TURN relay for mobile data |
 | `MIN_ASR_CONFIDENCE` | "Please repeat" threshold (default 0.45) |
 | `SPEECH_SILENCE_MS` | Pause that ends a sentence (default 700; lower is faster, higher cuts fewer sentences) |
-| `GEMINI_THINKING` | Gemini thinking level (default `minimal`) |
+| `GEMINI_THINKING` | Thinking level for the Gemini fallback (default `minimal`) |
 | `MOCK_AI=1` | Force mock mode even with keys |
 | `FEEDBACK_FILE` | Optional file where post-call feedback is appended (JSON Lines) |
+| `PORT` | Server port (default 3001) |
 
 **Production / phones:** browsers only allow the camera and microphone over HTTPS, so phones need an `https://` link.
 
