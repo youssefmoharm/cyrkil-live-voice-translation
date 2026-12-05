@@ -348,19 +348,27 @@ Measured on a real call between two phones with `GET /api/metrics`, from the end
 
 **Result:** about 1 s faster than the first call (mean 3579 → 2561 ms), still **above the 2-second target**. 4 of 18 sentences were under 2 s. Translation and text-to-speech are now the largest stages, so the next change streams the translated voice (see below).
 
+**Third measurement, with the streamed voice** (see [How latency is kept down](#how-latency-is-kept-down)). Same day, same setup. English → Arabic only; Arabic → English and the French directions are still to be measured with this version.
+
+| Language Direction | Samples | Mean (ms) | Median (ms) | P90, worst 10% (ms) | Target |
+|---|---:|---:|---:|---:|---|
+| English → Egyptian Arabic | 18 | 1742 | 1595 | 2481 | < 2000 ms average |
+
+**Result:** **under the 2-second target** for English → Arabic (mean 1742 ms; 14 of 18 sentences under 2 s). Translation (median 833 ms) is now the largest stage. Caveat: the speech-recognition stage read 0 ms on 7 of these 18 sentences, which means the end of speech was timed slightly late (see the clock-fix note below), so the true average may be up to about 0.1 to 0.2 s higher.
+
 ### Where the time goes
 
 Per-stage medians, also from `/api/metrics`:
 
-| Processing Stage | 1st call, Arabic → English (ms) | 1st call, English → Arabic (ms) | 2nd call, Arabic → English (ms) |
-|---|---:|---:|---:|
-| Speech recognition final result (`asrMs`, after the silence wait) | 1519 | 331 | 263 |
-| Phone → server (`uplinkMs`) | 117 | 121 | 129 |
-| Translation, LLM (`translateMs`) | 1003 | 1031 | 775 |
-| Internal Review (`reviewMs`) | 0 | 0 | 0 |
-| Text-to-Speech (`ttsMs`) | 646 | 790 | 740 |
-| Server → listener's phone and playback start (`deliveryMs`) | 248 | 129 | 253 |
-| **Total End-to-End** | **3449** | **2599** | **2411** |
+| Processing Stage | 1st call, Arabic → English (ms) | 1st call, English → Arabic (ms) | 2nd call, Arabic → English (ms) | 3rd call (streamed voice), English → Arabic (ms) |
+|---|---:|---:|---:|---:|
+| Speech recognition final result (`asrMs`, after the silence wait) | 1519 | 331 | 263 | 47 |
+| Phone → server (`uplinkMs`) | 117 | 121 | 129 | 109 |
+| Translation, LLM (`translateMs`) | 1003 | 1031 | 775 | 833 |
+| Internal Review (`reviewMs`) | 0 | 0 | 0 | 0 |
+| Text-to-Speech (`ttsMs`; from the 3rd call, time to the first audio piece) | 646 | 790 | 740 | 470 |
+| Server → listener's phone and playback start (`deliveryMs`) | 248 | 129 | 253 | 122 |
+| **Total End-to-End** | **3449** | **2599** | **2411** | **1595** |
 
 What this first measurement shows:
 
