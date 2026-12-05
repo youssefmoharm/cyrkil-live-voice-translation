@@ -42,3 +42,31 @@ export const APPOINTMENT_WARNING: Record<Language, string> = {
   'fr-FR':
     'Ceci est un rendez-vous médical ou administratif. La traduction est automatique et peut se tromper : vérifiez chaque nombre, dose et date, et demandez un interprète humain si besoin.',
 };
+
+/** Quick replies for a customer-service agent, in the agent's own language. */
+export const AGENT_QUICK_REPLIES: Record<Language, string[]> = {
+  'fr-FR': [
+    'Bonjour, comment puis-je vous aider ?',
+    'Pouvez-vous me donner votre numéro de commande, s’il vous plaît ?',
+    'Je vérifie, un instant s’il vous plaît.',
+    'Merci pour votre patience.',
+    'Je vous transfère à un collègue.',
+    'Y a-t-il autre chose que je puisse faire pour vous ?',
+  ],
+  'en-US': [
+    'Hello, how can I help you?',
+    'Could you give me your order number, please?',
+    'Let me check, one moment please.',
+    'Thank you for your patience.',
+    "I'm transferring you to a colleague.",
+    'Is there anything else I can do for you?',
+  ],
+  'ar-EG': [
+    'أهلا بحضرتك، أقدر أساعد حضرتك إزاي؟',
+    'ممكن رقم الطلب لو سمحت؟',
+    'ثواني هراجع لحضرتك.',
+    'شكرا على صبر حضرتك.',
+    'هحول حضرتك لزميلي.',
+    'في أي حاجة تانية أقدر أساعد فيها؟',
+  ],
+};

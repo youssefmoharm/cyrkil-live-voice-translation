@@ -1,4 +1,5 @@
 import {
+  AGENT_QUICK_REPLIES,
   APPOINTMENT_WARNING,
   AUTOMATIC_TRANSLATION_NOTE,
   callModeOf,
@@ -585,6 +586,13 @@ export class CallSession {
   /** The call's mode: a mode chosen by either person applies to both. */
   get mode() {
     return callModeOf(this.me, this.state.peer);
+  }
+
+  /** Quick replies when this person is the agent of a customer-service call. */
+  get quickReplies(): string[] {
+    return this.mode === 'customer-service' && this.me.role === 'agent'
+      ? AGENT_QUICK_REPLIES[this.me.language]
+      : [];
   }
 
   get appointmentWarning(): string {

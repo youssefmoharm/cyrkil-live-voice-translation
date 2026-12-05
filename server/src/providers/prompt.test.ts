@@ -37,3 +37,9 @@ test('system prompt explains run-together words and Egyptian تعبان', () => 
 test('French target uses vous by default', () => {
   expect(buildSystemPrompt({ ...base, target: 'fr-FR' })).toContain('"vous"');
 });
+
+test('customer-service rules appear only in a customer-service call', () => {
+  expect(buildSystemPrompt(base)).not.toContain('customer-service');
+  expect(buildSystemPrompt({ ...base, serviceRole: 'agent' })).toContain('company agent');
+  expect(buildSystemPrompt({ ...base, serviceRole: 'customer' })).toContain('never softened');
+});

@@ -533,3 +533,37 @@ test('a human-interpreter request reaches both people with the configured contac
   });
   expect(await b.next('interpreter-requested')).toMatchObject({ byMe: false });
 });
+
+test('customer-service mode tells the translator who is the agent', async () => {
+  const roles: unknown[] = [];
+  const recording: Translator = {
+    async translate(req) {
+      roles.push(req.serviceRole);
+      return { translation: 'ok', names: [], sensitive: false };
+    },
+  };
+  const { a, b } = await startCustomRoom({
+    translator: recording,
+    a: { mode: 'customer-service', role: 'customer' },
+    b: { language: 'fr-FR', mode: 'customer-service', role: 'agent' },
+  });
+  say(b, 'cs1', 'Bonjour, comment puis-je vous aider ?');
+  await a.next('peer-translation');
+  say(a, 'cs2', 'عايز أرجع الطلب');
+  await b.next('peer-translation');
+  expect(roles).toEqual(['agent', 'customer']);
+});
+
+test('a standard call sends no customer-service role', async () => {
+  const roles: unknown[] = [];
+  const recording: Translator = {
+    async translate(req) {
+      roles.push(req.serviceRole);
+      return { translation: 'ok', names: [], sensitive: false };
+    },
+  };
+  const { a, b } = await startCustomRoom({ translator: recording });
+  say(a, 'n1', 'أهلا');
+  await b.next('peer-translation');
+  expect(roles).toEqual([undefined]);
+});

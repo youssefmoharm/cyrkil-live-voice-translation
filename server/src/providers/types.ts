@@ -14,6 +14,8 @@ export interface TranslationRequest {
   context?: ContextTurn[];
   /** Personal glossary entries that occur in this sentence (both people's). */
   glossary?: GlossaryEntry[];
+  /** Customer-service call: who is speaking (absent in other calls). */
+  serviceRole?: 'agent' | 'customer';
 }
 
 export interface ContextTurn {
