@@ -348,17 +348,17 @@ Measured on a real call between two phones with `GET /api/metrics`, from the end
 
 **Result:** about 1 s faster than the first call (mean 3579 → 2561 ms), still **above the 2-second target**. 4 of 18 sentences were under 2 s. Translation and text-to-speech are now the largest stages, so the next change streams the translated voice (see below).
 
-**Third measurement, with the streamed voice** (see [How latency is kept down](#how-latency-is-kept-down)). Same day, same setup, two calls on this version. The French directions are still to be measured.
+**Third measurement, with the streamed voice** (see [How latency is kept down](#how-latency-is-kept-down)). Same day, same setup, two calls on this version. All four directions measured; French with only 2 samples each.
 
 | Language Direction | Samples | Mean (ms) | Median (ms) | P90, worst 10% (ms) | Target |
 |---|---:|---:|---:|---:|---|
 | Egyptian Arabic → English | 6 | 2071 | 1970 | 2505 | < 2000 ms average |
 | English → Egyptian Arabic | 25 | 1741 | 1638 | 2481 | < 2000 ms average |
-| Egyptian Arabic → French | not yet measured | | | | < 2000 ms average |
-| French → Egyptian Arabic | not yet measured | | | | < 2000 ms average |
-| **All measured directions** | 31 | 1805 | 1711 | 2481 | < 2000 ms average |
+| Egyptian Arabic → French | 2 | 1999 | 1999 | 2354 | < 2000 ms average |
+| French → Egyptian Arabic | 2 | 1911 | 1911 | 2098 | < 2000 ms average |
+| **All directions** | 35 | 1822 | 1724 | 2481 | < 2000 ms average |
 
-**Result, with a correction:** as measured, the average is 1805 ms (23 of 31 sentences under 2 s). **These totals are too low.** The speech-recognition stage read a median of 3 to 7 ms, which is impossible: Azure only finalises a sentence after 500 ms of silence. The clock fix used in the 2nd and 3rd calls timed the end of speech from interim results, which arrive a few hundred ms late, so it hid most of that wait. Replacing the measured recognition stage with the 500 ms pause gives an estimated **≈ 2.2 s for English → Arabic, ≈ 2.5 s for Arabic → English, and ≈ 2.7 s for the 2nd call**. So the target is **not yet met**. The timing is fixed again in the code (see the clock-fix note below), and the next call will measure it directly.
+**Result, with a correction:** as measured, the average is 1822 ms (25 of 35 sentences under 2 s). **These totals are too low.** The speech-recognition stage read a median of 3 to 7 ms, which is impossible: Azure only finalises a sentence after 500 ms of silence. The clock fix used in the 2nd and 3rd calls timed the end of speech from interim results, which arrive a few hundred ms late, so it hid most of that wait. Replacing the measured recognition stage with the 500 ms pause gives an estimated **≈ 2.2 s for English → Arabic, ≈ 2.5 s for Arabic → English, ≈ 2.3 to 2.4 s for the two French directions (2 samples each), and ≈ 2.7 s for the 2nd call**. So the target is **not yet met**. The timing is fixed again in the code (see the clock-fix note below), and the next call will measure it directly.
 
 ### Where the time goes
 
