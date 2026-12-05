@@ -24,6 +24,9 @@ const translator = new GeminiTranslator(
   config.geminiThinking,
 );
 
+// Pause between requests (default 7 s, about 8 per minute). CHECK_DELAY_MS=0 on paid tiers.
+const PACE_MS = Number(process.env.CHECK_DELAY_MS ?? 7000);
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // One call at a time, with a 20 s timeout and up to 3 retries with back-off,
@@ -36,7 +39,8 @@ async function translateWithRetry(req: Parameters<typeof translator.translate>[0
       // Retry only what can succeed later: rate limits, server errors, timeouts, network.
       const retryable = /HTTP (429|5\d\d)|timeout|aborted|fetch failed/i.test(String(err));
       if (!retryable || attempt >= 4) throw err;
-      const delay = 2000 * 2 ** (attempt - 1);
+      // Free-tier rate limits reset per minute: wait 20 s, 40 s, 60 s.
+      const delay = 20_000 * attempt;
       console.error(`  attempt ${attempt} failed (${String(err)}), retrying in ${delay / 1000} s`);
       await wait(delay);
     }
@@ -88,7 +92,7 @@ for (const c of ASSIGNMENT_SENTENCES) {
     console.error(
       `${c.source} → ${target}: ${ms} ms${verdict.startsWith('ERROR') ? ` ${verdict}` : ''}`,
     );
-    await wait(500); // stay under free-tier request rates
+    await wait(PACE_MS); // stay under free-tier requests-per-minute limits
   }
 }
 
