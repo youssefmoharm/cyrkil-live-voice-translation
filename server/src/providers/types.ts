@@ -51,3 +51,13 @@ export interface SpeechSynthesizer {
     tone?: Tone,
   ): Promise<AsyncIterable<Buffer>>;
 }
+
+/** Speech to text for a whole recorded message (voice-message translation). */
+export interface Transcriber {
+  transcribe(
+    audio: Buffer,
+    mime: string,
+    language: Language,
+    signal?: AbortSignal,
+  ): Promise<string>;
+}

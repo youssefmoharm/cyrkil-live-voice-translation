@@ -633,3 +633,50 @@ test('POST /api/translate translates one sentence with the reviewer (face-to-fac
   expect(bad.statusCode).toBe(400);
   await app.close();
 });
+
+test('POST /api/voice-message: audio in, transcript + translation + voice out, nothing kept', async () => {
+  const seen: { bytes: number; mime: string; lang: string }[] = [];
+  const app = await buildApp(
+    {},
+    {
+      config,
+      synthesizer: recordingSynth().synth,
+      transcriber: {
+        async transcribe(audio, mime, lang) {
+          seen.push({ bytes: audio.length, mime, lang });
+          return 'أنا جاي الساعة تلاتة';
+        },
+      },
+    },
+  );
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/voice-message?source=ar-EG&target=fr-FR&speakerGender=male&listenerGender=female',
+    headers: { 'content-type': 'audio/ogg' },
+    payload: Buffer.alloc(2000, 1),
+  });
+  expect(res.statusCode).toBe(200);
+  expect(res.json()).toMatchObject({
+    transcript: 'أنا جاي الساعة تلاتة',
+    translation: '[fr-FR] أنا جاي الساعة تلاتة',
+    audio: Buffer.from('mp3').toString('base64'),
+  });
+  expect(seen).toEqual([{ bytes: 2000, mime: 'audio/ogg', lang: 'ar-EG' }]);
+
+  const unsupported = await app.inject({
+    method: 'POST',
+    url: '/api/voice-message?source=en-US&target=fr-FR&speakerGender=male&listenerGender=female',
+    headers: { 'content-type': 'audio/webm' },
+    payload: Buffer.alloc(2000, 1),
+  });
+  expect(unsupported.statusCode).toBe(400);
+
+  const empty = await app.inject({
+    method: 'POST',
+    url: '/api/voice-message?source=ar-EG&target=en-US&speakerGender=male&listenerGender=male',
+    headers: { 'content-type': 'audio/webm' },
+    payload: Buffer.alloc(10),
+  });
+  expect(empty.statusCode).toBe(400);
+  await app.close();
+});

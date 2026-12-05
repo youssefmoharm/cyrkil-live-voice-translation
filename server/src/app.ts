@@ -10,11 +10,13 @@ import { AzureSynthesizer, issueSpeechToken } from './providers/azure.ts';
 import { createTranslator } from './providers/select.ts';
 import { warmConnections } from './providers/http.ts';
 import { FALLBACK_ICE_SERVERS, fetchMeteredIceServers } from './providers/ice.ts';
-import { MockSynthesizer, MockTranslator } from './providers/mock.ts';
-import type { SpeechSynthesizer, Translator } from './providers/types.ts';
+import { GroqTranscriber } from './providers/groq-stt.ts';
+import { MockSynthesizer, MockTranscriber, MockTranslator } from './providers/mock.ts';
+import type { SpeechSynthesizer, Transcriber, Translator } from './providers/types.ts';
 import { FeedbackLog } from './pipeline/feedback.ts';
 import { LatencyLog } from './pipeline/metrics.ts';
 import { MAX_MEMBERS, RoomRegistry, type Member, type Room } from './pipeline/room.ts';
+import { z } from 'zod';
 import { TranslateOnceSchema, translateOnce } from './pipeline/translate-once.ts';
 import { TranslationPipeline } from './pipeline/translate-utterance.ts';
 
@@ -22,6 +24,7 @@ export interface AppDeps {
   config?: Config;
   translator?: Translator;
   synthesizer?: SpeechSynthesizer;
+  transcriber?: Transcriber;
   /** How long a dropped phone keeps its seat before the peer is told it left. */
   rejoinGraceMs?: number;
 }
@@ -41,6 +44,14 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
     (config.mockAi || !config.azureSpeechRegion
       ? new MockSynthesizer()
       : new AzureSynthesizer(config.azureSpeechKey!, config.azureSpeechRegion));
+  // Voice messages need a whole-file transcriber (Groq Whisper, same key).
+  const transcriber: Transcriber | null =
+    deps.transcriber ??
+    (config.mockAi
+      ? new MockTranscriber()
+      : config.groqApiKey
+        ? new GroqTranscriber(config.groqApiKey)
+        : null);
   if (config.mockAi)
     app.log.warn('MOCK AI mode: translation and speech are fake (no API keys set).');
 
@@ -157,6 +168,68 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
       return out;
     } catch (err) {
       app.log.error({ error: String(err) }, 'one-off translation failed');
+      return reply.code(502).send({ error: 'Translation failed. Please try again.' });
+    }
+  });
+
+  // Recorded voice message (e.g. a WhatsApp voice note): audio in, transcript,
+  // translation and translated voice out. The audio is processed in memory
+  // and never stored; logs hold sizes and timings only.
+  const VoiceQuery = z.object({
+    source: z.string(),
+    target: z.string(),
+    speakerGender: z.string(),
+    listenerGender: z.string(),
+    speak: z.enum(['0', '1']).default('1'),
+  });
+  app.addContentTypeParser(
+    /^(audio\/.*|video\/webm|video\/mp4|application\/octet-stream)$/,
+    { parseAs: 'buffer', bodyLimit: 15 * 1024 * 1024 },
+    (_req, body, done) => done(null, body),
+  );
+  app.post('/api/voice-message', async (req, reply) => {
+    if (!transcriber)
+      return reply.code(503).send({ error: 'Voice messages need GROQ_API_KEY (Whisper).' });
+    const q = VoiceQuery.safeParse(req.query);
+    const audio = req.body;
+    if (!q.success || !Buffer.isBuffer(audio) || audio.length < 100)
+      return reply.code(400).send({ error: 'Send an audio file with source and target.' });
+    const mime = String(req.headers['content-type'] ?? 'audio/ogg');
+    const t0 = Date.now();
+    let transcript: string;
+    try {
+      const lang = z.enum(['ar-EG', 'en-US', 'fr-FR']).parse(q.data.source);
+      transcript = await transcriber.transcribe(audio, mime, lang, AbortSignal.timeout(30_000));
+    } catch (err) {
+      app.log.error({ error: String(err) }, 'voice message transcription failed');
+      return reply.code(502).send({ error: 'Could not transcribe this message.' });
+    }
+    if (!transcript) return reply.code(422).send({ error: 'No speech found in this message.' });
+    const parsed = TranslateOnceSchema.safeParse({
+      ...q.data,
+      speak: q.data.speak === '1',
+      text: transcript.slice(0, 2000),
+    });
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid languages.' });
+    try {
+      const out = await translateOnce(
+        parsed.data,
+        { translator, synthesizer },
+        AbortSignal.timeout(15_000),
+      );
+      app.log.info(
+        {
+          event: 'voice-message',
+          bytes: audio.length,
+          direction: `${parsed.data.source}->${parsed.data.target}`,
+          transcribeMs: Date.now() - t0 - out.timings.translateMs - out.timings.ttsMs,
+          ...out.timings,
+        },
+        'voice message translated',
+      );
+      return { transcript, ...out };
+    } catch (err) {
+      app.log.error({ error: String(err) }, 'voice message translation failed');
       return reply.code(502).send({ error: 'Translation failed. Please try again.' });
     }
   });
