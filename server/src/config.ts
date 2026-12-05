@@ -5,6 +5,10 @@ export interface Config {
   mockAi: boolean;
   azureSpeechKey: string | null;
   azureSpeechRegion: string | null;
+  /** Which translator to try first when both keys are set. */
+  translationProvider: 'groq' | 'gemini';
+  groqApiKey: string | null;
+  groqModel: string;
   geminiApiKey: string | null;
   geminiModel: string;
   /** Gemini thinking level ("minimal" is fastest); empty = model default. */
@@ -41,7 +45,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const azureSpeechKey = blank(env.AZURE_SPEECH_KEY);
   const geminiApiKey = blank(env.GEMINI_API_KEY);
   // Mock mode is on when asked for, or automatically when keys are missing.
-  const mockAi = env.MOCK_AI === '1' || !azureSpeechKey || !geminiApiKey;
+  const groqApiKey = blank(env.GROQ_API_KEY);
+  const mockAi = env.MOCK_AI === '1' || !azureSpeechKey || !(geminiApiKey || groqApiKey);
 
   return {
     port,
@@ -49,6 +54,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mockAi,
     azureSpeechKey,
     azureSpeechRegion: blank(env.AZURE_SPEECH_REGION),
+    translationProvider: env.TRANSLATION_PROVIDER === 'gemini' ? 'gemini' : 'groq',
+    groqApiKey,
+    groqModel: blank(env.GROQ_MODEL) ?? 'llama-3.3-70b-versatile',
     geminiApiKey,
     // Flash (not Flash-Lite) for better Egyptian Arabic, with minimal thinking to keep it fast.
     geminiModel: blank(env.GEMINI_MODEL) ?? 'gemini-3.6-flash',

@@ -11,21 +11,19 @@ import type { Language } from '@cyrkil/shared';
 import { loadConfig } from '../src/config.ts';
 import { ASSIGNMENT_SENTENCES } from '../src/pipeline/assignment-sentences.ts';
 import { review } from '../src/pipeline/reviewer.ts';
-import { GeminiTranslator } from '../src/providers/gemini.ts';
+import { createTranslator } from '../src/providers/select.ts';
 
 const config = loadConfig();
-if (!config.geminiApiKey) {
-  console.error('GEMINI_API_KEY is not set (put it in .env).');
+const selected = createTranslator(config);
+if (!selected) {
+  console.error('Set GROQ_API_KEY or GEMINI_API_KEY in .env.');
   process.exit(1);
 }
-const translator = new GeminiTranslator(
-  config.geminiApiKey,
-  config.geminiModel,
-  config.geminiThinking,
-);
+const { translator, label } = selected;
+console.error(`Translator: ${label}`);
 
 // Pause between requests (default 7 s, about 8 per minute). CHECK_DELAY_MS=0 on paid tiers.
-const PACE_MS = Number(process.env.CHECK_DELAY_MS ?? 7000);
+const PACE_MS = Number(process.env.CHECK_DELAY_MS ?? (config.groqApiKey ? 2500 : 7000));
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -49,7 +47,7 @@ async function translateWithRetry(req: Parameters<typeof translator.translate>[0
 
 const seen = new Set<string>();
 const rows: string[] = [
-  `Model: \`${config.geminiModel}\`, run ${new Date().toISOString()}`,
+  `Translator: \`${label}\`, run ${new Date().toISOString()}`,
   '',
   '| Direction | Sentence | Must keep | Translation | Reviewer | Translate ms |',
   '|---|---|---|---|---|---:|',

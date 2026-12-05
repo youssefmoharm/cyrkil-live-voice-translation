@@ -7,7 +7,7 @@ import { fastify, type FastifyServerOptions } from 'fastify';
 import type { Config } from './config.ts';
 import { loadConfig } from './config.ts';
 import { AzureSynthesizer, issueSpeechToken } from './providers/azure.ts';
-import { GeminiTranslator } from './providers/gemini.ts';
+import { createTranslator } from './providers/select.ts';
 import { FALLBACK_ICE_SERVERS, fetchMeteredIceServers } from './providers/ice.ts';
 import { MockSynthesizer, MockTranslator } from './providers/mock.ts';
 import type { SpeechSynthesizer, Translator } from './providers/types.ts';
@@ -31,9 +31,8 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
 
   const translator =
     deps.translator ??
-    (config.mockAi
-      ? new MockTranslator()
-      : new GeminiTranslator(config.geminiApiKey!, config.geminiModel, config.geminiThinking));
+    (config.mockAi ? null : createTranslator(config)?.translator) ??
+    new MockTranslator();
   const synthesizer =
     deps.synthesizer ??
     (config.mockAi || !config.azureSpeechRegion

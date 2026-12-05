@@ -1,0 +1,49 @@
+import type { Config } from '../config.ts';
+import { GeminiTranslator } from './gemini.ts';
+import { GroqTranslator } from './groq.ts';
+import type { Translator } from './types.ts';
+
+/** Uses the first translator; if it fails (rate limit, outage), tries the next. */
+export class FallbackTranslator implements Translator {
+  private readonly chain: Translator[];
+
+  constructor(chain: Translator[]) {
+    this.chain = chain;
+  }
+
+  async translate(...args: Parameters<Translator['translate']>) {
+    let lastError: unknown;
+    for (const t of this.chain) {
+      try {
+        return await t.translate(...args);
+      } catch (err) {
+        lastError = err;
+        if (args[1]?.aborted) break; // out of time: don't start another call
+      }
+    }
+    throw lastError;
+  }
+}
+
+/**
+ * The real translator from config, or null when no translation key is set.
+ * Groq first when its key is set (generous free tier), Gemini as fallback.
+ */
+export function createTranslator(config: Config): { translator: Translator; label: string } | null {
+  const groq = config.groqApiKey ? new GroqTranslator(config.groqApiKey, config.groqModel) : null;
+  const gemini = config.geminiApiKey
+    ? new GeminiTranslator(config.geminiApiKey, config.geminiModel, config.geminiThinking)
+    : null;
+  type Option = { t: Translator; l: string };
+  const groqOpt: Option | null = groq && { t: groq, l: `groq:${config.groqModel}` };
+  const geminiOpt: Option | null = gemini && { t: gemini, l: `gemini:${config.geminiModel}` };
+  const ordered =
+    config.translationProvider === 'gemini' ? [geminiOpt, groqOpt] : [groqOpt, geminiOpt];
+  const available = ordered.filter((x): x is Option => x !== null);
+  if (available.length === 0) return null;
+  return {
+    translator:
+      available.length === 1 ? available[0]!.t : new FallbackTranslator(available.map((x) => x.t)),
+    label: available.map((x) => x.l).join(' → fallback '),
+  };
+}
