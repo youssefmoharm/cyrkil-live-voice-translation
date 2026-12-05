@@ -194,6 +194,23 @@ Additional audio mechanisms:
 - No audio or text is kept after the call unless **both participants** explicitly agree.
 - Full requirements are listed in [Privacy & Security](#11-privacy--security).
 
+### 5.7 Optional additions
+
+The task's "additions you may propose", built on top of the core call. Each one is **off by default or on its own screen**, so a normal call, its delay and the reviewer are unchanged. Turn them on in the lobby under **More options**, or open their screens from the lobby. How to test each one by hand: [docs/additions.md](docs/additions.md).
+
+| Addition | Where | What it does |
+|---|---|---|
+| Personal glossary | More options → My glossary | Names and recurring terms are always rendered as you chose. The reviewer holds a translation that breaks one, and the recogniser gets them as hints. Saved on the phone only. |
+| Text-only / audio-only | More options → Accessibility | Text only (hearing loss): large captions, vibration, no voice (no TTS cost or delay). Audio only (low vision): large buttons, and a held translation is spoken with a warning in front of it. |
+| Tone carry-over | More options → Carry over my tone | Questions, surprise and urgency are detected by rules (ar/en/fr) and given to the voice as SSML prosody. No extra model call. |
+| Medical / admin mode | More options → Call type | A spoken and written appointment warning, every line marked as automatic, and an **Interpreter** button (`HUMAN_INTERPRETER_CONTACT`). |
+| Customer service mode | More options → Call type | French agent with an Egyptian customer (presets): polite register, quick replies for the agent, and a hand-over to a human. |
+| Key facts card (our idea) | In the call, 📌 | Every *checked* number, price, time, phone number, name and address stays pinned for both people. |
+| Face-to-face mode | Lobby → Face-to-face (`/?mode=face`) | One phone on the table with a split screen. The top half is turned to face the other person. |
+| Voice messages | Lobby → Voice message (`/?mode=voice`) | Record, or upload a WhatsApp voice note. You get a Whisper transcript (Groq), the translation and the translated voice. The audio is never stored. |
+| Call summary | In the call, 📝 | Only after **both** agree. Each person gets bullet points in their own language. Kept in memory until someone hangs up. |
+| Privacy dashboard | Lobby / end screen (`/?mode=privacy`) | Shows live what the server holds for the call (counts only), with delete buttons for feedback and for the data on the phone. |
+
 ---
 
 ## 6. System Architecture
@@ -643,23 +660,24 @@ This is a test prototype, not a product, and it is not for real medical, legal o
 - **Egyptian Arabic speech recognition.** Azure's `ar-EG` model handles clear speech well, but fast speech, street noise, strong regional accents and English or French words inside Arabic sentences cause misheard words. The translator gets the recogniser's other guesses and the last few sentences to correct some of this, and low-confidence results trigger "please repeat", but a confident wrong transcript is translated as is.
 - **Cascade latency.** Recognition, translation and voice generation run one after the other, and the end-of-speech silence alone is 400 ms. The first two-phone measurement averaged about 3.4 s (see [section 8](#8-performance--latency-requirements)); the optimisations listed there aim to bring it under 2 s, but the cascade cannot reach the sub-second, speak-while-listening feel of a single speech-to-speech model. Weak mobile networks and free-tier queueing push individual sentences above 2 s (see the P90 in [section 8](#8-performance--latency-requirements)).
 - **LLM consistency.** The same sentence can get a slightly different translation or sensitive-content flag from one run to the next.
-- **Scope.** Two participants, three languages, mobile browser only. No voice cloning, call summary or personal glossary yet.
+- **Scope.** Two participants, three languages, mobile browser only. No voice cloning or group calls (see [Future Improvements](#18-future-improvements)).
+- **Additions tested in mock mode.** The optional additions ([5.7](#57-optional-additions)) have automated tests and were driven in a browser with fake AI. Voice-message transcription (Groq Whisper) and the call summary (Groq) still need a run with real keys.
 
 ---
 
 ## 18. Future Improvements
 
-Potential enhancements, outside the initial MVP scope:
+The additions that are built are listed in [5.7](#57-optional-additions). These need a partner, an approval, or a model that does not exist yet for Egyptian Arabic, so they stay proposals. The vision document gives the full reasoning.
 
-- Additional Arabic dialects (Gulf, Levantine, Maghrebi), then other languages.
-- Group calls with more than two languages.
-- Personal glossaries for names and recurring terms.
-- Post-call summaries in each language, with both participants' consent.
-- Voice cloning, with the explicit consent of the voice's owner.
-- Voice message translation.
-- Meeting platform integration.
-- Accessibility modes (text-only or audio-only).
-- On-device speech processing for weak networks.
+| Proposal | Why it is not in the prototype yet, and the way there |
+|---|---|
+| Voice cloning, with consent | Custom voices (e.g. Azure Personal Voice) need approved access and a recorded consent statement from the voice's owner. Opt-in, revocable, and played only to the call partner. |
+| Group calls, 3+ languages | Needs a media server (SFU) instead of phone to phone, and each sentence is translated once per other language, so cost and delay grow. The per-listener pipeline is ready for it. |
+| Other Arabic dialects | Gulf and Levantine first (Azure recognisers exist), then Maghrebi (heavy French mixing). Each needs a style guide, spoken-number words, voices and native testers. |
+| WhatsApp, regular calls, operators | Personal WhatsApp calls are end-to-end encrypted. The WhatsApp Business Calling API is the open door (customer service mode). Operators (like Free) need a per-country deal. |
+| Meeting platforms | A bot or app joins Zoom, Teams or Meet as a participant and plays the translation. Each platform has its own SDK and review. |
+| On-device processing for weak networks | Text-only mode already saves bandwidth. Next is speech detection and recognition on the phone, sending text (about 1 kB per sentence) instead of audio. On-device Egyptian Arabic quality is the limit today. |
+| Pricing | Per minute, like the AI cost: free minutes, a personal subscription, and business packages (glossary, admin, privacy controls). |
 
 ---
 
