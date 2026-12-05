@@ -321,7 +321,9 @@ export function EmergencyNotice({ compact = false }: { compact?: boolean }) {
   if (compact) {
     return (
       <p role="note" className="text-center text-[11px] leading-snug text-subtle">
-        <span className="font-medium text-warn-text">Not for emergency calls.</span> {rest}
+        <span className="font-medium text-warn-text">Not for emergency calls.</span>{' '}
+        {/* Sideways phones have little height: keep only the headline there. */}
+        <span className="phone-landscape:hidden">{rest}</span>
       </p>
     );
   }

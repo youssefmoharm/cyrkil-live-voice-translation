@@ -331,7 +331,8 @@ export function FaceToFace() {
     const me = people[by];
     const them = people[other(by)];
     const context = linesRef.current
-      .filter((l) => l.translation)
+      // Failed lines hold an error message, not a translation: never send them as context.
+      .filter((l) => l.translation && l.status !== 'failed')
       .slice(-6)
       .map((l) => ({
         bySpeaker: l.by === by,
