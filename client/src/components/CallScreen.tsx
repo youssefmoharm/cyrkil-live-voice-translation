@@ -32,6 +32,7 @@ import {
   cx,
   EmergencyNotice,
   inputClass,
+  LanguagePair,
   StatusDot,
   type Tone,
 } from './ui.tsx';
@@ -83,6 +84,12 @@ function Video(props: {
   );
 }
 
+const INVITE_STEPS = [
+  'Send them this link',
+  'They open it and choose their language',
+  'The call starts when you both accept',
+] as const;
+
 function ShareLink() {
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
   const url = location.href;
@@ -112,9 +119,16 @@ function ShareLink() {
         <h2 id="invite-title" className="text-[15px] font-semibold">
           Invite the other person
         </h2>
-        <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
-          Send them this link. They open it on their phone, choose their language and tap Join.
-        </p>
+        <ol className="mt-2 flex flex-col gap-1.5 text-[13px] text-muted">
+          {INVITE_STEPS.map((step, i) => (
+            <li key={step} className="flex items-center gap-2.5">
+              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-line-strong text-[11px] font-medium tabular-nums">
+                {i + 1}
+              </span>
+              {step}
+            </li>
+          ))}
+        </ol>
       </div>
       <code className="truncate rounded-lg border border-line bg-canvas px-3 py-2.5 font-mono text-xs text-muted">
         {url}
@@ -145,7 +159,7 @@ function ShareLink() {
       {code && (
         <p className="text-center text-[13px] text-subtle">
           Or give them the code{' '}
-          <span className="rounded-md border border-line bg-raised px-1.5 py-0.5 font-mono text-fg">
+          <span className="rounded-md border border-line bg-raised px-2 py-0.5 font-mono text-[15px] tracking-[0.12em] text-fg select-all">
             {code}
           </span>
         </p>
@@ -220,13 +234,18 @@ function ControlButton(props: {
   onClick: () => void;
   danger?: boolean;
   off?: boolean;
+  /** The microphone is live and being translated: a ring breathes around it. */
+  listening?: boolean;
   children: React.ReactNode;
 }) {
   const color = props.danger
     ? 'w-16 bg-danger text-white hover:bg-danger-hover'
     : props.off
       ? 'w-14 bg-fg text-canvas hover:bg-white'
-      : 'w-14 border border-line-strong bg-raised text-fg hover:bg-[#1e222c]';
+      : cx(
+          'w-14 border bg-raised text-fg hover:bg-[#1e222c]',
+          props.listening ? 'listening-ring border-ok/60 text-ok-text' : 'border-line-strong',
+        );
   return (
     <button
       type="button"
@@ -322,12 +341,17 @@ export function CallScreen({ session }: { session: CallSession }) {
               <StatusDot tone={status.tone} />
               <span className="truncate">{status.text}</span>
             </span>
-            {s.peer && (
-              <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-black/55 px-3 py-1 text-[11px] text-white/85">
-                <LanguagesIcon className="h-3 w-3" />
-                They speak {LANGUAGE_LABELS[s.peer.language]}
-              </span>
-            )}
+            <LanguagePair
+              tone="overlay"
+              className="self-start"
+              from={session.language}
+              to={s.peer?.language ?? null}
+              label={
+                s.peer
+                  ? `You speak ${LANGUAGE_LABELS[session.language]}, they speak ${LANGUAGE_LABELS[s.peer.language]}`
+                  : `You speak ${LANGUAGE_LABELS[session.language]}. The other person has not joined yet.`
+              }
+            />
           </div>
           {s.liveSince !== null && (
             <span
@@ -510,15 +534,20 @@ export function CallScreen({ session }: { session: CallSession }) {
             captions={s.captions}
             sensitiveNote={session.sensitiveNote}
             onPlayHeld={(id) => session.playHeld(id)}
+            myLanguage={session.language}
+            peerLanguage={s.peer?.language ?? null}
           />
           {s.partial && (
-            <div className="animate-fade-up mt-2.5 ml-auto flex max-w-[88%] items-center gap-2 rounded-2xl rounded-br-md border border-dashed border-accent/40 px-3.5 py-2.5 text-sm text-muted">
-              <span dir="auto">{s.partial}</span>
-              <span className="typing-dots shrink-0" aria-hidden="true">
-                <span />
-                <span />
-                <span />
+            <div className="animate-fade-up mt-2.5 ml-auto flex max-w-[88%] flex-col gap-1 rounded-2xl rounded-br-md border border-dashed border-accent/40 px-3.5 py-2.5 text-sm text-muted">
+              <span className="flex items-center gap-2 text-[11px] font-medium text-accent-text">
+                You · speaking
+                <span className="typing-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
               </span>
+              <span dir="auto">{s.partial}</span>
             </div>
           )}
         </section>
@@ -583,6 +612,9 @@ export function CallScreen({ session }: { session: CallSession }) {
               label={s.micOn ? 'Mute' : 'Unmute'}
               ariaLabel={s.micOn ? 'Mute microphone' : 'Unmute microphone'}
               off={!s.micOn}
+              listening={
+                s.phase === 'live' && s.micOn && !s.playing && s.speechMode !== 'typing-only'
+              }
               onClick={() => session.toggleMic()}
             >
               {s.micOn ? <MicIcon /> : <MicOffIcon />}

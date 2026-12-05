@@ -20,6 +20,7 @@ import {
   SendIcon,
   SmartphoneIcon,
   StopIcon,
+  SwapIcon,
   VolumeIcon,
 } from './icons.tsx';
 import {
@@ -31,6 +32,7 @@ import {
   FieldLabel,
   inputClass,
   LanguageMark,
+  LanguagePair,
   PageHeader,
   Segmented,
 } from './ui.tsx';
@@ -149,7 +151,8 @@ function Half(props: {
       <header className="flex items-center gap-2.5 px-1">
         <LanguageMark code={props.me.language} active={props.listening} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium" dir="auto">
+          {/* text-left: an Arabic name would otherwise sit apart from its subtitle. */}
+          <p className="truncate text-left text-sm font-medium" dir="auto">
             {LANGUAGE_NATIVE_LABELS[props.me.language]}
           </p>
           <p className="truncate text-xs text-subtle">{name}</p>
@@ -245,9 +248,9 @@ function Half(props: {
             aria-label={props.listening ? 'Stop listening' : 'Tap to speak'}
             aria-pressed={props.listening}
             className={cx(
-              'inline-flex h-13 shrink-0 items-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white transition-colors',
+              'inline-flex h-13 shrink-0 items-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white transition-colors active:scale-[0.97]',
               props.listening
-                ? 'bg-danger hover:bg-danger-hover'
+                ? 'listening-ring bg-danger text-white before:border-danger hover:bg-danger-hover'
                 : 'bg-accent hover:bg-accent-hover',
             )}
           >
@@ -440,6 +443,24 @@ export function FaceToFace() {
             value={people.top}
             onChange={(top) => setPeople({ ...people, top })}
           />
+          <div className="-my-2 flex items-center justify-center gap-3">
+            <span className="h-px flex-1 bg-line" aria-hidden="true" />
+            <LanguagePair
+              from={people.top.language}
+              to={people.bottom.language}
+              label={`${LANGUAGE_LABELS[people.top.language]} and ${LANGUAGE_LABELS[people.bottom.language]}`}
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setPeople({ top: people.bottom, bottom: people.top })}
+              aria-label="Swap the two people's settings"
+            >
+              <SwapIcon className="h-4 w-4 rotate-90" />
+              Swap
+            </Button>
+            <span className="h-px flex-1 bg-line" aria-hidden="true" />
+          </div>
           <PersonPicker
             title="Holding the phone"
             detail="Uses the bottom half"
@@ -526,6 +547,11 @@ export function FaceToFace() {
         />
       </div>
       <div className="flex items-center gap-2 border-y border-line bg-surface px-3 py-1.5">
+        <LanguagePair
+          from={people.bottom.language}
+          to={people.top.language}
+          label={`${LANGUAGE_LABELS[people.bottom.language]} and ${LANGUAGE_LABELS[people.top.language]}`}
+        />
         <p
           className="min-w-0 flex-1 truncate text-xs text-warn-text"
           role={error ? 'alert' : undefined}

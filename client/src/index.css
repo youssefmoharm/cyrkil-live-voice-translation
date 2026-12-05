@@ -131,6 +131,34 @@ label:has(> input[type='file']) {
   }
 }
 
+/*
+ * A ring that breathes out from a round button while the microphone is
+ * listening. Put it on the button's wrapper; the color comes from currentColor.
+ */
+.listening-ring {
+  position: relative;
+}
+.listening-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  opacity: 0;
+  animation: ring 1.8s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
 /* Typing dots for live transcripts and "translating" states. */
 .typing-dots span {
   display: inline-block;

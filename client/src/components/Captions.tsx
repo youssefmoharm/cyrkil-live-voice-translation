@@ -1,7 +1,8 @@
+import type { Language } from '@cyrkil/shared';
 import { useEffect, useRef } from 'react';
 import type { Caption } from '../call/session.ts';
 import { AlertIcon, InfoIcon, VolumeIcon } from './icons.tsx';
-import { Badge, cx } from './ui.tsx';
+import { Badge, cx, languageCode } from './ui.tsx';
 
 const TONE_LABEL = { question: 'Question', surprise: 'Surprise', urgent: 'Urgent' } as const;
 
@@ -29,6 +30,8 @@ export function Captions(props: {
   /** Text-only mode: larger translation text. */
   large?: boolean;
   onPlayHeld: (id: string) => void;
+  myLanguage?: Language;
+  peerLanguage?: Language | null;
 }) {
   const end = useRef<HTMLLIElement | null>(null);
   useEffect(() => {
@@ -42,6 +45,7 @@ export function Captions(props: {
       {props.captions.map((c) => {
         const tone = c.tone && c.tone !== 'neutral' ? TONE_LABEL[c.tone] : null;
         const repeat = c.status === 'repeat';
+        const spoken = c.mine ? props.myLanguage : props.peerLanguage;
         return (
           <li
             key={`${c.mine ? 'me' : 'peer'}-${c.id}`}
@@ -54,7 +58,11 @@ export function Captions(props: {
             )}
           >
             <p className="flex items-center gap-2 text-[11px] font-medium text-subtle">
-              {c.mine ? 'You' : 'Them'}
+              <span>
+                {c.mine ? 'You' : 'Them'}
+                {/* The language this line was spoken in, as in "Them · EN". */}
+                {spoken && ` · ${languageCode(spoken)}`}
+              </span>
               {tone && <Badge tone="accent">{tone}</Badge>}
             </p>
 

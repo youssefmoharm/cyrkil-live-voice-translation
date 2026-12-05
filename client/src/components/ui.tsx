@@ -7,6 +7,7 @@ import {
   CheckIcon,
   InfoIcon,
   ShieldIcon,
+  SwapIcon,
 } from './icons.tsx';
 
 /** Joins class names, skipping empty ones. */
@@ -67,7 +68,9 @@ export function Spinner({ className }: { className?: string }) {
 
 // ── Surfaces and text ───────────────────────────────────────────────────
 
-export const card = 'rounded-2xl border border-line bg-surface';
+/** Hairline border plus a faint top highlight, so cards read as raised. */
+export const card =
+  'rounded-2xl border border-line bg-surface shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]';
 
 export function FieldLabel({
   children,
@@ -311,7 +314,46 @@ export function LanguageMark({ code, active }: { code: Language; active?: boolea
           : 'border-line bg-raised text-muted',
       )}
     >
-      {code.slice(0, 2).toUpperCase()}
+      {languageCode(code)}
+    </span>
+  );
+}
+
+/** The short code shown for a language: AR, EN, FR. */
+export const languageCode = (code: Language) => code.slice(0, 2).toUpperCase();
+
+/**
+ * A translation direction as two codes with arrows between them ("AR ⇄ EN").
+ * `to` may be several languages ("AR ⇄ EN/FR") before the other person
+ * chooses, or null while they have not joined.
+ */
+export function LanguagePair(props: {
+  from: Language;
+  to: Language | readonly Language[] | null;
+  /** Spoken description, e.g. "Egyptian Arabic and English". */
+  label: string;
+  tone?: 'overlay' | 'surface';
+  className?: string;
+}) {
+  return (
+    <span
+      role="img"
+      aria-label={props.label}
+      className={cx(
+        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide',
+        props.tone === 'overlay'
+          ? 'bg-black/55 text-white'
+          : 'border border-line bg-raised text-fg',
+        props.className,
+      )}
+    >
+      {languageCode(props.from)}
+      <SwapIcon className="h-3 w-3 opacity-70" />
+      {props.to === null
+        ? '··'
+        : typeof props.to === 'string'
+          ? languageCode(props.to)
+          : props.to.map(languageCode).join('/')}
     </span>
   );
 }

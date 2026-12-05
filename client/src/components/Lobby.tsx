@@ -1,6 +1,7 @@
 import {
   type AccessMode,
   type CallMode,
+  isSupportedDirection,
   LANGUAGE_LABELS,
   LANGUAGE_NATIVE_LABELS,
   LanguageSchema,
@@ -14,6 +15,7 @@ import { useState, type ReactNode } from 'react';
 import { GlossaryEditor, loadGlossary, saveGlossary } from './GlossaryEditor.tsx';
 import {
   AudioLinesIcon,
+  CamIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -33,6 +35,7 @@ import {
   Hint,
   inputClass,
   LanguageMark,
+  LanguagePair,
   Segmented,
   Spinner,
   Toggle,
@@ -112,24 +115,105 @@ function JoinWithCode() {
   );
 }
 
-function ModeLink(props: { href: string; icon: ReactNode; title: string; detail: string }) {
+const MODES: { href: string | null; icon: ReactNode; title: string; detail: string }[] = [
+  { href: null, icon: <CamIcon />, title: 'Video call', detail: 'Share a link' },
+  {
+    href: '/?mode=face',
+    icon: <SmartphoneIcon />,
+    title: 'Face to face',
+    detail: 'One phone, two people',
+  },
+  {
+    href: '/?mode=voice',
+    icon: <AudioLinesIcon />,
+    title: 'Voice message',
+    detail: 'Record or upload',
+  },
+];
+
+/** The three ways to use CYRKIL, side by side. This page is the video call. */
+function ModeTiles() {
   return (
-    <a
-      href={props.href}
-      className={cx(
-        card,
-        'group flex items-center gap-3.5 p-3.5 transition-colors hover:border-line-strong hover:bg-raised',
-      )}
-    >
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-raised text-muted transition-colors group-hover:text-fg">
-        {props.icon}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm font-medium">{props.title}</span>
-        <span className="text-[13px] text-subtle">{props.detail}</span>
-      </span>
-      <ChevronRightIcon className="h-4 w-4 shrink-0 text-subtle transition-transform group-hover:translate-x-0.5" />
-    </a>
+    <nav aria-label="Ways to use CYRKIL" className="mt-6 grid grid-cols-3 gap-2 lg:mt-8 lg:gap-3">
+      {MODES.map((m) => {
+        const inner = (
+          <>
+            <span
+              className={cx(
+                'grid h-9 w-9 place-items-center rounded-lg border transition-colors',
+                m.href
+                  ? 'border-line bg-raised text-muted group-hover:text-fg'
+                  : 'border-accent/50 bg-accent/20 text-accent-text',
+              )}
+            >
+              {m.icon}
+            </span>
+            <span className="mt-2.5 flex items-center gap-1 text-[13px] leading-tight font-medium lg:text-sm">
+              {m.title}
+              {m.href && (
+                <ChevronRightIcon className="hidden h-3.5 w-3.5 text-subtle transition-transform group-hover:translate-x-0.5 min-[400px]:block" />
+              )}
+            </span>
+            <span className="mt-0.5 text-xs leading-snug text-subtle">{m.detail}</span>
+          </>
+        );
+        const box = 'group flex min-w-0 flex-col rounded-xl border p-3 transition-colors lg:p-4';
+        return m.href ? (
+          <a
+            key={m.title}
+            href={m.href}
+            className={cx(box, 'border-line bg-surface hover:border-line-strong hover:bg-raised')}
+          >
+            {inner}
+          </a>
+        ) : (
+          <div
+            key={m.title}
+            aria-current="page"
+            className={cx(box, 'border-accent/45 bg-accent/10')}
+          >
+            {inner}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Facts about the product that hold for every call. */
+const TRUST = ['Works in the browser', 'No account needed', 'Live captions for both'] as const;
+
+/** What a call looks like: each line in the listener's language, with the original under it. */
+function ExampleConversation() {
+  return (
+    <section aria-labelledby="example-title" className={cx(card, 'flex flex-col gap-3 p-4')}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="example-title" className="text-[13px] font-medium text-muted">
+          What you see during a call
+        </h2>
+        <Badge>Example</Badge>
+      </div>
+      <ol className="flex flex-col gap-2" aria-label="Example captions">
+        <li className="flex max-w-[88%] flex-col gap-1 self-start rounded-2xl rounded-bl-md border border-line bg-raised px-3.5 py-2.5">
+          <span className="text-[11px] font-medium text-subtle">Them · EN</span>
+          <span className="text-[15px] leading-snug font-medium" dir="rtl" lang="ar-EG">
+            ممكن نتقابل الساعة خمسة؟
+          </span>
+          <span className="text-[13px] leading-snug text-subtle" lang="en">
+            Can we meet at five?
+          </span>
+        </li>
+        <li className="flex max-w-[88%] flex-col gap-1 self-end rounded-2xl rounded-br-md border border-accent/30 bg-accent/[0.14] px-3.5 py-2.5">
+          <span className="text-[11px] font-medium text-subtle">You · AR</span>
+          <span className="text-[15px] leading-snug" dir="rtl" lang="ar-EG">
+            أيوه، خمسة تمام
+          </span>
+          <span className="text-[13px] leading-snug text-muted" lang="en">
+            <span className="text-subtle">They hear: </span>Yes, five works.
+          </span>
+        </li>
+      </ol>
+    </section>
   );
 }
 
@@ -154,6 +238,10 @@ export function Lobby(props: {
   const [access, setAccess] = useState<AccessMode>(initial.access ?? 'standard');
   const [glossary, setGlossary] = useState<GlossaryEntry[]>(loadGlossary);
   const [busy, setBusy] = useState(false);
+  // The languages the other person can speak, given mine.
+  const partners = LanguageSchema.options.filter(
+    (l) => l !== language && isSupportedDirection(language, l),
+  );
 
   function updateGlossary(list: GlossaryEntry[]) {
     setGlossary(list);
@@ -222,6 +310,15 @@ export function Lobby(props: {
                 ? 'Choose the language you speak. The other person has already chosen theirs. Everything you say is translated and spoken to them.'
                 : 'A video call where everything you say is translated and spoken to the other person, with live captions for both of you.'}
             </p>
+            <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-muted lg:mt-6">
+              {TRUST.map((t) => (
+                <li key={t} className="inline-flex items-center gap-1.5">
+                  <CheckIcon className="h-3.5 w-3.5 text-ok-text" />
+                  {t}
+                </li>
+              ))}
+            </ul>
+            {!props.invited && <ModeTiles />}
           </section>
 
           {/* Your settings: right column on large screens */}
@@ -268,11 +365,23 @@ export function Lobby(props: {
                   );
                 })}
               </div>
-              <Hint>
-                {props.invited
-                  ? 'Egyptian Arabic is translated to and from English or French.'
-                  : 'The other person picks their own language when they open your link. Egyptian Arabic is translated to and from English or French.'}
-              </Hint>
+              <div
+                className="mt-3 flex items-center gap-3 rounded-xl border border-line bg-white/[0.02] px-3 py-2.5"
+                aria-live="polite"
+              >
+                <LanguagePair
+                  from={language}
+                  to={partners}
+                  label={`Translated between ${LANGUAGE_LABELS[language]} and ${partners.map((l) => LANGUAGE_LABELS[l]).join(' or ')}`}
+                />
+                <p className="min-w-0 text-[13px] leading-snug text-muted">
+                  {props.invited ? 'Translated to and from ' : 'They can speak '}
+                  <span className="text-fg">
+                    {partners.map((l) => LANGUAGE_LABELS[l]).join(' or ')}
+                  </span>
+                  {props.invited ? '.' : '. They choose when they open your link.'}
+                </p>
+              </div>
             </fieldset>
 
             <fieldset>
@@ -470,26 +579,9 @@ export function Lobby(props: {
               </section>
             )}
 
-            {!props.invited && (
-              <section aria-labelledby="other-title" className="flex flex-col gap-2">
-                <h2 id="other-title" className="mb-1 text-[13px] font-medium text-muted">
-                  Other ways to use CYRKIL
-                </h2>
-                <JoinWithCode />
-                <ModeLink
-                  href="/?mode=face"
-                  icon={<SmartphoneIcon />}
-                  title="Face-to-face mode"
-                  detail="One phone on the table between two people"
-                />
-                <ModeLink
-                  href="/?mode=voice"
-                  icon={<AudioLinesIcon />}
-                  title="Translate a voice message"
-                  detail="Record one, or upload a WhatsApp voice note"
-                />
-              </section>
-            )}
+            {!props.invited && <ExampleConversation />}
+
+            {!props.invited && <JoinWithCode />}
 
             <EmergencyNotice />
           </div>
