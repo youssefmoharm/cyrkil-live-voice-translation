@@ -1,7 +1,13 @@
 import { httpFetch } from './http.ts';
 import { z } from 'zod';
-import { buildSystemPrompt, buildUserMessage } from './prompt.ts';
-import type { TranslationRequest, TranslationResult, Translator } from './types.ts';
+import type { Language } from '@cyrkil/shared';
+import {
+  buildSummaryPrompt,
+  buildSummaryTranscript,
+  buildSystemPrompt,
+  buildUserMessage,
+} from './prompt.ts';
+import type { SummaryLine, TranslationRequest, TranslationResult, Translator } from './types.ts';
 
 const ResponseSchema = z.object({
   translation: z.string(),
@@ -75,5 +81,34 @@ export class GroqTranslator implements Translator {
       names: parsed.names,
       sensitive: parsed.sensitive,
     };
+  }
+
+  /** Post-call summary (plain text), only ever called with both people's consent. */
+  async summarize(lines: SummaryLine[], language: Language, signal?: AbortSignal): Promise<string> {
+    if (this.now() < this.coolUntil)
+      throw new Error(`Groq ${this.model} cooling down after HTTP 429`);
+    const res = await httpFetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      signal,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${this.apiKey}` },
+      body: JSON.stringify({
+        model: this.model,
+        temperature: 0.2,
+        max_tokens: 1500,
+        ...(this.model.startsWith('openai/gpt-oss')
+          ? { reasoning_effort: 'low', include_reasoning: false }
+          : {}),
+        messages: [
+          { role: 'system', content: buildSummaryPrompt(language) },
+          { role: 'user', content: buildSummaryTranscript(lines) },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      await res.body?.cancel();
+      throw new Error(`Groq summary failed with HTTP ${res.status}`);
+    }
+    const body = ChatResponse.parse(await res.json());
+    return (body.choices[0]?.message.content ?? '').trim();
   }
 }

@@ -236,6 +236,21 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
 
   app.get('/api/feedback', async () => ({ summary: feedback.report(), responses: feedback.all() }));
 
+  /** Tells each person where the consented summary stands. */
+  function sendSummaryState(r: Room): void {
+    for (const m of r.members) {
+      const p = r.other(m);
+      const state = r.summaryOn
+        ? 'on'
+        : m.summaryConsent === true && p?.summaryConsent == null
+          ? 'asked-by-me'
+          : p?.summaryConsent === true && m.summaryConsent == null
+            ? 'asked-by-peer'
+            : 'off';
+      m.conn?.send({ type: 'summary-state', state });
+    }
+  }
+
   app.get('/ws', { websocket: true }, (socket) => {
     let room: Room | null = null;
     let me: Member | null = null;
@@ -339,6 +354,56 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
             .handle(me, peer, msg, room)
             .catch((err) => app.log.error({ error: String(err) }, 'pipeline error'));
           return;
+        case 'summary-consent': {
+          if (msg.accepted) {
+            me.summaryConsent = true;
+            sendSummaryState(room);
+            return;
+          }
+          // A "no" or "stop" from either person: forget everything kept so far.
+          const peerHadAsked = peer?.summaryConsent === true && !room.summaryOn;
+          for (const m of room.members) m.summaryConsent = null;
+          room.transcript = [];
+          if (peerHadAsked) peer?.conn?.send({ type: 'summary-state', state: 'declined' });
+          else peer?.conn?.send({ type: 'summary-state', state: 'off' });
+          conn.send({ type: 'summary-state', state: 'off' });
+          return;
+        }
+        case 'summary-make': {
+          if (!room.summaryOn) {
+            conn.send({ type: 'error', message: 'A summary needs both people to agree first.' });
+            return;
+          }
+          const lines = [...room.transcript];
+          const members = [...room.members];
+          app.log.info({ event: 'summary', sentences: lines.length }, 'call summary requested');
+          for (const m of members) {
+            const language = m.participant.language;
+            void (async () => {
+              if (lines.length === 0) {
+                m.conn?.send({ type: 'call-summary', text: null, error: 'Nothing was said yet.' });
+                return;
+              }
+              try {
+                if (!translator.summarize) throw new Error('No summarizer');
+                const text = await translator.summarize(
+                  lines,
+                  language,
+                  AbortSignal.timeout(20_000),
+                );
+                m.conn?.send({ type: 'call-summary', text });
+              } catch (err) {
+                app.log.error({ error: String(err) }, 'summary failed');
+                m.conn?.send({
+                  type: 'call-summary',
+                  text: null,
+                  error: 'The summary could not be made. Please try again.',
+                });
+              }
+            })();
+          }
+          return;
+        }
         case 'interpreter-request': {
           // Prototype: tells both people, with the configured service if any.
           // In the product this would page an on-call interpreter into the call.

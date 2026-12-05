@@ -112,6 +112,10 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     id: z.string().min(1).max(64),
     at: z.number(),
   }),
+  // Call summary: true = I agree to (or ask for) a summary; false = no / stop.
+  z.object({ type: z.literal('summary-consent'), accepted: z.boolean() }),
+  // Make the summary now (only once both people agreed).
+  z.object({ type: z.literal('summary-make') }),
   // Appointment mode: ask for a human interpreter to take over.
   z.object({ type: z.literal('interpreter-request') }),
   z.object({ type: z.literal('ping'), clientTime: z.number() }),
@@ -155,6 +159,13 @@ export interface TranslationPayload {
   tone?: Tone;
 }
 
+/**
+ * off: nothing kept. asked-by-me / asked-by-peer: waiting for the other
+ * person's consent. on: both agreed, sentences are kept in memory until the
+ * call ends. declined: the other person said no (nothing kept).
+ */
+export type SummaryState = 'off' | 'asked-by-me' | 'asked-by-peer' | 'on' | 'declined';
+
 export type ServerMessage =
   | { type: 'joined'; roomId: string; peer: Participant | null }
   | { type: 'room-full' }
@@ -184,5 +195,9 @@ export type ServerMessage =
   // To both people: someone asked for a human interpreter. contact is the
   // configured interpreter service, or null when none is set up (prototype).
   | { type: 'interpreter-requested'; byMe: boolean; contact: string | null }
+  // Where the consented summary stands, from this person's point of view.
+  | { type: 'summary-state'; state: SummaryState }
+  // The call summary, written in this person's language.
+  | { type: 'call-summary'; text: string | null; error?: string }
   | { type: 'pong'; clientTime: number; serverTime: number }
   | { type: 'error'; message: string };

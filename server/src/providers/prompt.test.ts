@@ -1,5 +1,10 @@
 import { expect, test } from 'vitest';
-import { buildSystemPrompt, buildUserMessage } from './prompt.ts';
+import {
+  buildSummaryPrompt,
+  buildSummaryTranscript,
+  buildSystemPrompt,
+  buildUserMessage,
+} from './prompt.ts';
 import type { TranslationRequest } from './types.ts';
 
 const base: TranslationRequest = {
@@ -42,4 +47,15 @@ test('customer-service rules appear only in a customer-service call', () => {
   expect(buildSystemPrompt(base)).not.toContain('customer-service');
   expect(buildSystemPrompt({ ...base, serviceRole: 'agent' })).toContain('company agent');
   expect(buildSystemPrompt({ ...base, serviceRole: 'customer' })).toContain('never softened');
+});
+
+test('summary prompt asks for exact numbers in the reader language', () => {
+  const p = buildSummaryPrompt('ar-EG');
+  expect(p).toContain('Egyptian Arabic');
+  expect(p).toContain('EXACTLY');
+  expect(
+    buildSummaryTranscript([
+      { language: 'fr-FR', original: 'À jeudi', translation: 'نتقابل الخميس' },
+    ]),
+  ).toBe('French speaker: À jeudi  (translated: نتقابل الخميس)');
 });

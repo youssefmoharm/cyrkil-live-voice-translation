@@ -23,6 +23,20 @@ export class FallbackTranslator implements Translator {
     }
     throw lastError;
   }
+
+  async summarize(...args: Parameters<NonNullable<Translator['summarize']>>) {
+    let lastError: unknown = new Error('No summarizer available');
+    for (const t of this.chain) {
+      if (!t.summarize) continue;
+      try {
+        return await t.summarize(...args);
+      } catch (err) {
+        lastError = err;
+        if (args[2]?.aborted) break;
+      }
+    }
+    throw lastError;
+  }
 }
 
 /**

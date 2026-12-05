@@ -165,6 +165,8 @@ export class TranslationPipeline {
       original: msg.text,
       translation: result.translation,
     });
+    // Only when both people agreed to a summary (in memory, gone with the room).
+    room?.keepForSummary({ language: source, original: msg.text, translation: result.translation });
 
     // 3. Internal reviewer.
     const outcome = review({

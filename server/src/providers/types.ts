@@ -33,8 +33,17 @@ export interface TranslationResult {
   sensitive: boolean;
 }
 
+export interface SummaryLine {
+  /** The speaker's language; it also tells the two people apart. */
+  language: Language;
+  original: string;
+  translation: string;
+}
+
 export interface Translator {
   translate(req: TranslationRequest, signal?: AbortSignal): Promise<TranslationResult>;
+  /** Optional: a short summary of a whole call, written in `language`. */
+  summarize?(lines: SummaryLine[], language: Language, signal?: AbortSignal): Promise<string>;
 }
 
 export interface SpeechSynthesizer {
