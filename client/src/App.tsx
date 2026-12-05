@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CallSession } from './call/session.ts';
 import { CallScreen } from './components/CallScreen.tsx';
 import { FaceToFace } from './components/FaceToFace.tsx';
+import { VoiceMessage } from './components/VoiceMessage.tsx';
 import { Lobby } from './components/Lobby.tsx';
 
 function roomFromUrl(): string | null {
@@ -44,6 +45,8 @@ export function App() {
   }
 
   if (session) return <CallScreen session={session} />;
-  if (new URLSearchParams(location.search).get('mode') === 'face') return <FaceToFace />;
+  const mode = new URLSearchParams(location.search).get('mode');
+  if (mode === 'face') return <FaceToFace />;
+  if (mode === 'voice') return <VoiceMessage />;
   return <Lobby invited={invitedRoom !== null} error={error} onStart={start} />;
 }

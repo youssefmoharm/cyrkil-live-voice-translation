@@ -374,6 +374,23 @@ export function Lobby(props: {
               <span className="text-white/40">›</span>
             </a>
           )}
+          {!props.invited && (
+            <a
+              href="/?mode=voice"
+              className="-mt-3 flex items-center gap-3 rounded-2xl bg-white/5 p-3.5 ring-1 ring-white/10 active:bg-white/10"
+            >
+              <span className="text-2xl" aria-hidden="true">
+                🎙️
+              </span>
+              <span className="flex-1">
+                <span className="block text-sm font-medium">Translate a voice message</span>
+                <span className="block text-xs text-white/50">
+                  Record one, or upload a WhatsApp voice note
+                </span>
+              </span>
+              <span className="text-white/40">›</span>
+            </a>
+          )}
 
           <EmergencyNotice />
         </div>

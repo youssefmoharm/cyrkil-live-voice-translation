@@ -1,5 +1,6 @@
 import type {
   SpeechSynthesizer,
+  Transcriber,
   TranslationRequest,
   TranslationResult,
   Translator,
@@ -22,5 +23,11 @@ export class MockTranslator implements Translator {
 export class MockSynthesizer implements SpeechSynthesizer {
   async synthesize(): Promise<null> {
     return null;
+  }
+}
+
+export class MockTranscriber implements Transcriber {
+  async transcribe(audio: Buffer): Promise<string> {
+    return `[mock transcript of ${audio.length} bytes]`;
   }
 }
