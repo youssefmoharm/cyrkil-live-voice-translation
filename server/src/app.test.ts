@@ -4,7 +4,7 @@ import WebSocket from 'ws';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { MockSynthesizer } from './providers/mock.ts';
-import type { Translator } from './providers/types.ts';
+import type { SpeechSynthesizer, Translator } from './providers/types.ts';
 
 const config = { ...loadConfig({ MOCK_AI: '1' }) };
 let close: (() => Promise<void>) | null = null;
@@ -63,8 +63,11 @@ class Client {
   }
 }
 
-async function startRoom(translator?: Translator) {
-  const app = await buildApp({}, { config, translator, synthesizer: new MockSynthesizer() });
+async function startRoom(translator?: Translator, synthesizer?: SpeechSynthesizer) {
+  const app = await buildApp(
+    {},
+    { config, translator, synthesizer: synthesizer ?? new MockSynthesizer() },
+  );
   await app.listen({ port: 0, host: '127.0.0.1' });
   const addr = app.server.address();
   const port = typeof addr === 'object' && addr ? addr.port : 0;
@@ -244,4 +247,40 @@ test('POST /api/feedback stores a rating and GET /api/feedback summarises it', a
   expect(report.summary.averageRating).toBe(4);
   expect(report.summary.issues.delay).toBe(1);
   await app.close();
+});
+
+test('streams approved translation audio to the listener chunk by chunk', async () => {
+  const streaming: SpeechSynthesizer = {
+    async synthesize() {
+      return Buffer.from('whole');
+    },
+    async synthesizeStream() {
+      return (async function* () {
+        yield Buffer.from('part1');
+        yield Buffer.from('part2');
+      })();
+    },
+  };
+  const { a, b } = await startRoom(undefined, streaming);
+  const now = Date.now();
+  a.send({
+    type: 'utterance',
+    id: 's1',
+    text: 'أهلا',
+    confidence: 0.9,
+    speechEndedAt: now - 600,
+    recognizedAt: now - 100,
+  });
+  const got = await b.next('peer-translation');
+  expect(got).toMatchObject({ audio: null, streamed: true });
+  const chunks = [
+    await b.next('audio-chunk'),
+    await b.next('audio-chunk'),
+    await b.next('audio-chunk'),
+  ];
+  expect(chunks.map((c) => [c.id, Buffer.from(c.data, 'base64').toString(), c.last])).toEqual([
+    ['s1', 'part1', false],
+    ['s1', 'part2', false],
+    ['s1', '', true],
+  ]);
 });

@@ -36,4 +36,13 @@ export interface Translator {
 export interface SpeechSynthesizer {
   /** Returns MP3 bytes, or null when synthesis is unavailable (mock mode). */
   synthesize(text: string, language: Language, gender: Gender): Promise<Buffer | null>;
+  /**
+   * Optional: the same MP3, as chunks while it is being synthesized. Resolves
+   * once the provider has accepted the request (rejects on an HTTP error).
+   */
+  synthesizeStream?(
+    text: string,
+    language: Language,
+    gender: Gender,
+  ): Promise<AsyncIterable<Buffer>>;
 }

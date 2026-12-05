@@ -31,6 +31,27 @@ export class AzureSynthesizer implements SpeechSynthesizer {
   }
 
   async synthesize(text: string, language: Language, gender: Gender): Promise<Buffer> {
+    const res = await this.request(text, language, gender);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
+  /** Azure sends the MP3 while it synthesizes; this hands it on chunk by chunk. */
+  async synthesizeStream(
+    text: string,
+    language: Language,
+    gender: Gender,
+  ): Promise<AsyncIterable<Buffer>> {
+    const res = await this.request(text, language, gender);
+    const body = res.body;
+    if (!body) throw new Error('Azure TTS returned no body');
+    return (async function* () {
+      for await (const chunk of body as AsyncIterable<Uint8Array>) {
+        if (chunk.byteLength) yield Buffer.from(chunk);
+      }
+    })();
+  }
+
+  private async request(text: string, language: Language, gender: Gender): Promise<Response> {
     const res = await httpFetch(
       `https://${this.region}.tts.speech.microsoft.com/cognitiveservices/v1`,
       {
@@ -45,8 +66,11 @@ export class AzureSynthesizer implements SpeechSynthesizer {
         body: buildSsml(text, language, gender),
       },
     );
-    if (!res.ok) throw new Error(`Azure TTS failed with HTTP ${res.status}`);
-    return Buffer.from(await res.arrayBuffer());
+    if (!res.ok) {
+      await res.body?.cancel();
+      throw new Error(`Azure TTS failed with HTTP ${res.status}`);
+    }
+    return res;
   }
 }
 

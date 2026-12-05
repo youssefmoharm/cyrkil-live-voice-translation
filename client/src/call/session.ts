@@ -9,7 +9,7 @@ import {
   type TranslationPayload,
 } from '@cyrkil/shared';
 import { ServerClock } from './clock.ts';
-import { TranslationPlayer } from './player.ts';
+import { AudioChunks, TranslationPlayer } from './player.ts';
 import type { RecognizedUtterance, Recognizer } from './recognizer.ts';
 import { Signaling } from './signaling.ts';
 
@@ -94,6 +94,8 @@ export class CallSession {
   private liveMs = 0;
   private translations = 0;
   private lastPeerLanguage: Language | null = null;
+  /** Streamed translations whose audio is still arriving, by utterance id. */
+  private readonly audioStreams = new Map<string, AudioChunks>();
 
   private readonly roomId: string;
   private readonly me: Participant;
@@ -325,8 +327,14 @@ export class CallSession {
         return;
       case 'peer-translation':
         this.translations++;
-        this.onPeerTranslation(msg.payload, msg.audio);
+        this.onPeerTranslation(msg.payload, msg.audio, msg.streamed === true);
         return;
+      case 'audio-chunk': {
+        const stream = this.audioStreams.get(msg.id);
+        stream?.push(msg.data, msg.last);
+        if (msg.last) this.audioStreams.delete(msg.id);
+        return;
+      }
       case 'please-repeat':
         this.upsertCaption(msg.id, { mine: true, translation: msg.text, status: 'repeat' });
         this.player.enqueue({ id: `repeat-${msg.id}`, audioBase64: msg.audio });
@@ -346,8 +354,11 @@ export class CallSession {
     };
   }
 
-  private onPeerTranslation(p: TranslationPayload, audio: string | null): void {
+  private onPeerTranslation(p: TranslationPayload, audio: string | null, streamed: boolean): void {
     const held = p.warnings.length > 0;
+    // The server streams only approved translations, so a streamed one plays now.
+    const stream = streamed ? new AudioChunks() : undefined;
+    if (stream) this.audioStreams.set(p.id, stream);
     this.upsertCaption(p.id, {
       mine: false,
       ...this.captionFields(p),
@@ -358,6 +369,7 @@ export class CallSession {
     this.player.enqueue({
       id: p.id,
       audioBase64: audio,
+      stream,
       onStart: () =>
         this.signaling.send({ type: 'playback-started', id: p.id, at: this.clock.now() }),
     });

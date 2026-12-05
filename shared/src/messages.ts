@@ -104,7 +104,16 @@ export type ServerMessage =
   // To the speaker: what they said and how it was translated (no audio).
   | { type: 'own-translation'; payload: TranslationPayload }
   // To the listener: the translation, with synthesized audio (base64 MP3).
-  | { type: 'peer-translation'; payload: TranslationPayload; audio: string | null }
+  // streamed: the audio follows in 'audio-chunk' messages instead, so
+  // playback can start on the first chunk.
+  | {
+      type: 'peer-translation';
+      payload: TranslationPayload;
+      audio: string | null;
+      streamed?: boolean;
+    }
+  // One piece of a streamed translation's MP3 audio (base64), in order.
+  | { type: 'audio-chunk'; id: string; data: string; last: boolean }
   // To the speaker, in their own language, when ASR confidence was too low.
   | { type: 'please-repeat'; id: string; text: string; audio: string | null }
   // Spoken AI-translation disclosure, in the receiver's language.
