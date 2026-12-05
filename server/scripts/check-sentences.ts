@@ -5,7 +5,8 @@
 //   npm run check:sentences -- results.md   # also write it to a file
 //
 // Needs GEMINI_API_KEY in .env. Prints no keys.
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import type { Language } from '@cyrkil/shared';
 import { loadConfig } from '../src/config.ts';
 import { ASSIGNMENT_SENTENCES } from '../src/pipeline/assignment-sentences.ts';
@@ -22,6 +23,25 @@ const translator = new GeminiTranslator(
   config.geminiModel,
   config.geminiThinking,
 );
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// One call at a time, with a 20 s timeout and up to 3 retries with back-off,
+// so a slow or rate-limited (HTTP 429) request never hangs the whole run.
+async function translateWithRetry(req: Parameters<typeof translator.translate>[0]) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await translator.translate(req, AbortSignal.timeout(20_000));
+    } catch (err) {
+      // Retry only what can succeed later: rate limits, server errors, timeouts, network.
+      const retryable = /HTTP (429|5\d\d)|timeout|aborted|fetch failed/i.test(String(err));
+      if (!retryable || attempt >= 4) throw err;
+      const delay = 2000 * 2 ** (attempt - 1);
+      console.error(`  attempt ${attempt} failed (${String(err)}), retrying in ${delay / 1000} s`);
+      await wait(delay);
+    }
+  }
+}
 
 const seen = new Set<string>();
 const rows: string[] = [
@@ -41,7 +61,7 @@ for (const c of ASSIGNMENT_SENTENCES) {
     let translation: string;
     let verdict: string;
     try {
-      const result = await translator.translate({
+      const result = await translateWithRetry({
         text: c.sentence,
         source: c.source,
         target,
@@ -65,10 +85,19 @@ for (const c of ASSIGNMENT_SENTENCES) {
     rows.push(
       `| ${c.source} → ${target} | ${cell(c.sentence)} | ${cell(c.mustKeep)} | ${cell(translation)} | ${cell(verdict)} | ${ms} |`,
     );
-    console.error(`${c.source} → ${target}: ${ms} ms`);
+    console.error(
+      `${c.source} → ${target}: ${ms} ms${verdict.startsWith('ERROR') ? ` ${verdict}` : ''}`,
+    );
+    await wait(500); // stay under free-tier request rates
   }
 }
 
 const table = rows.join('\n');
 console.log(table);
-if (process.argv[2]) writeFileSync(process.argv[2], `${table}\n`);
+if (process.argv[2]) {
+  // npm runs this from server/; resolve the path from where the user typed the command.
+  const out = resolve(process.env.INIT_CWD ?? process.cwd(), process.argv[2]);
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, `${table}\n`);
+  console.error(`Saved ${out}`);
+}
