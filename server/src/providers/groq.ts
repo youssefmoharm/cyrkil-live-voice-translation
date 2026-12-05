@@ -1,0 +1,56 @@
+import { z } from 'zod';
+import { buildSystemPrompt, buildUserMessage } from './prompt.ts';
+import type { TranslationRequest, TranslationResult, Translator } from './types.ts';
+
+const ResponseSchema = z.object({
+  translation: z.string(),
+  names: z.array(z.object({ source: z.string(), target: z.string() })).default([]),
+  sensitive: z.boolean().default(false),
+});
+
+const ChatResponse = z.object({
+  choices: z.array(z.object({ message: z.object({ content: z.string().nullable() }) })),
+});
+
+// JSON mode needs the shape spelled out in the prompt (no schema parameter).
+const JSON_INSTRUCTIONS =
+  'Reply with a JSON object only, exactly: {"translation": string, "names": [{"source": string, "target": string}], "sensitive": boolean}.';
+
+/** Translation through Groq's OpenAI-compatible chat completions API (JSON mode). */
+export class GroqTranslator implements Translator {
+  private readonly apiKey: string;
+  private readonly model: string;
+
+  constructor(apiKey: string, model: string) {
+    this.apiKey = apiKey;
+    this.model = model;
+  }
+
+  async translate(req: TranslationRequest, signal?: AbortSignal): Promise<TranslationResult> {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      signal,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${this.apiKey}` },
+      body: JSON.stringify({
+        model: this.model,
+        temperature: 0.2,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: `${buildSystemPrompt(req)}\n${JSON_INSTRUCTIONS}` },
+          { role: 'user', content: buildUserMessage(req) },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      // Status only: the body can echo the request, which contains call content.
+      throw new Error(`Groq request failed with HTTP ${res.status}`);
+    }
+    const body = ChatResponse.parse(await res.json());
+    const parsed = ResponseSchema.parse(JSON.parse(body.choices[0]?.message.content ?? '{}'));
+    return {
+      translation: parsed.translation.trim(),
+      names: parsed.names,
+      sensitive: parsed.sensitive,
+    };
+  }
+}

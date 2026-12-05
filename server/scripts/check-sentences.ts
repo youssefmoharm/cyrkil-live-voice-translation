@@ -5,27 +5,49 @@
 //   npm run check:sentences -- results.md   # also write it to a file
 //
 // Needs GEMINI_API_KEY in .env. Prints no keys.
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import type { Language } from '@cyrkil/shared';
 import { loadConfig } from '../src/config.ts';
 import { ASSIGNMENT_SENTENCES } from '../src/pipeline/assignment-sentences.ts';
 import { review } from '../src/pipeline/reviewer.ts';
-import { GeminiTranslator } from '../src/providers/gemini.ts';
+import { createTranslator } from '../src/providers/select.ts';
 
 const config = loadConfig();
-if (!config.geminiApiKey) {
-  console.error('GEMINI_API_KEY is not set (put it in .env).');
+const selected = createTranslator(config);
+if (!selected) {
+  console.error('Set GROQ_API_KEY or GEMINI_API_KEY in .env.');
   process.exit(1);
 }
-const translator = new GeminiTranslator(
-  config.geminiApiKey,
-  config.geminiModel,
-  config.geminiThinking,
-);
+const { translator, label } = selected;
+console.error(`Translator: ${label}`);
+
+// Pause between requests (default 7 s, about 8 per minute). CHECK_DELAY_MS=0 on paid tiers.
+const PACE_MS = Number(process.env.CHECK_DELAY_MS ?? (config.groqApiKey ? 2500 : 7000));
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// One call at a time, with a 20 s timeout and up to 3 retries with back-off,
+// so a slow or rate-limited (HTTP 429) request never hangs the whole run.
+async function translateWithRetry(req: Parameters<typeof translator.translate>[0]) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await translator.translate(req, AbortSignal.timeout(20_000));
+    } catch (err) {
+      // Retry only what can succeed later: rate limits, server errors, timeouts, network.
+      const retryable = /HTTP (429|5\d\d)|timeout|aborted|fetch failed/i.test(String(err));
+      if (!retryable || attempt >= 4) throw err;
+      // Free-tier rate limits reset per minute: wait 20 s, 40 s, 60 s.
+      const delay = 20_000 * attempt;
+      console.error(`  attempt ${attempt} failed (${String(err)}), retrying in ${delay / 1000} s`);
+      await wait(delay);
+    }
+  }
+}
 
 const seen = new Set<string>();
 const rows: string[] = [
-  `Model: \`${config.geminiModel}\`, run ${new Date().toISOString()}`,
+  `Translator: \`${label}\`, run ${new Date().toISOString()}`,
   '',
   '| Direction | Sentence | Must keep | Translation | Reviewer | Translate ms |',
   '|---|---|---|---|---|---:|',
@@ -41,7 +63,7 @@ for (const c of ASSIGNMENT_SENTENCES) {
     let translation: string;
     let verdict: string;
     try {
-      const result = await translator.translate({
+      const result = await translateWithRetry({
         text: c.sentence,
         source: c.source,
         target,
@@ -65,10 +87,19 @@ for (const c of ASSIGNMENT_SENTENCES) {
     rows.push(
       `| ${c.source} → ${target} | ${cell(c.sentence)} | ${cell(c.mustKeep)} | ${cell(translation)} | ${cell(verdict)} | ${ms} |`,
     );
-    console.error(`${c.source} → ${target}: ${ms} ms`);
+    console.error(
+      `${c.source} → ${target}: ${ms} ms${verdict.startsWith('ERROR') ? ` ${verdict}` : ''}`,
+    );
+    await wait(PACE_MS); // stay under free-tier requests-per-minute limits
   }
 }
 
 const table = rows.join('\n');
 console.log(table);
-if (process.argv[2]) writeFileSync(process.argv[2], `${table}\n`);
+if (process.argv[2]) {
+  // npm runs this from server/; resolve the path from where the user typed the command.
+  const out = resolve(process.env.INIT_CWD ?? process.cwd(), process.argv[2]);
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, `${table}\n`);
+  console.error(`Saved ${out}`);
+}
