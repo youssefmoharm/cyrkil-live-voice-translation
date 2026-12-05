@@ -2,6 +2,7 @@ import type { Participant } from '@cyrkil/shared';
 import { useState } from 'react';
 import { CallSession } from './call/session.ts';
 import { CallScreen } from './components/CallScreen.tsx';
+import { FaceToFace } from './components/FaceToFace.tsx';
 import { Lobby } from './components/Lobby.tsx';
 
 function roomFromUrl(): string | null {
@@ -43,5 +44,6 @@ export function App() {
   }
 
   if (session) return <CallScreen session={session} />;
+  if (new URLSearchParams(location.search).get('mode') === 'face') return <FaceToFace />;
   return <Lobby invited={invitedRoom !== null} error={error} onStart={start} />;
 }

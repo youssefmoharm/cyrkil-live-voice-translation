@@ -357,6 +357,24 @@ export function Lobby(props: {
             </div>
           </details>
 
+          {!props.invited && (
+            <a
+              href="/?mode=face"
+              className="flex items-center gap-3 rounded-2xl bg-white/5 p-3.5 ring-1 ring-white/10 active:bg-white/10"
+            >
+              <span className="text-2xl" aria-hidden="true">
+                📱
+              </span>
+              <span className="flex-1">
+                <span className="block text-sm font-medium">Face-to-face mode</span>
+                <span className="block text-xs text-white/50">
+                  One phone on the table between two people
+                </span>
+              </span>
+              <span className="text-white/40">›</span>
+            </a>
+          )}
+
           <EmergencyNotice />
         </div>
       </div>
