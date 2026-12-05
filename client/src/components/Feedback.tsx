@@ -218,6 +218,10 @@ export function CallEnded(props: {
           </section>
         )}
 
+        <a href="/?mode=privacy" className="mt-6 text-center text-xs text-white/45 underline">
+          🔒 See what was kept and what was deleted
+        </a>
+
         <div className="mt-auto pt-8">
           <NewCallButton primary={!askFeedback || state === 'sent'} />
         </div>

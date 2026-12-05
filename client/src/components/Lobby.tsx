@@ -393,6 +393,9 @@ export function Lobby(props: {
           )}
 
           <EmergencyNotice />
+          <a href="/?mode=privacy" className="-mt-3 text-center text-xs text-white/45 underline">
+            🔒 Privacy dashboard: what is kept and what is deleted
+          </a>
         </div>
       </div>
 

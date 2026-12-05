@@ -1,4 +1,4 @@
-import { appendFile } from 'node:fs/promises';
+import { appendFile, writeFile } from 'node:fs/promises';
 import { FEEDBACK_ISSUES, type Feedback, type FeedbackIssue } from '@cyrkil/shared';
 
 export interface StoredFeedback extends Feedback {
@@ -25,6 +25,21 @@ export class FeedbackLog {
     if (this.items.length > MAX_KEPT) this.items.shift();
     if (this.file) await appendFile(this.file, JSON.stringify(item) + '\n');
     return item;
+  }
+
+  countForRoom(roomId: string): number {
+    return this.items.filter((f) => f.roomId === roomId).length;
+  }
+
+  /** Deletes every feedback entry of one call, from memory and from the file. */
+  async removeRoom(roomId: string): Promise<number> {
+    const before = this.items.length;
+    const kept = this.items.filter((f) => f.roomId !== roomId);
+    this.items.splice(0, this.items.length, ...kept);
+    const removed = before - kept.length;
+    if (removed && this.file)
+      await writeFile(this.file, kept.map((f) => JSON.stringify(f) + '\n').join(''));
+    return removed;
   }
 
   all(): StoredFeedback[] {

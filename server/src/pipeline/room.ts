@@ -110,8 +110,10 @@ export class RoomRegistry {
     const i = room.members.indexOf(member);
     if (i !== -1) room.members.splice(i, 1);
     if (member.graceTimer) clearTimeout(member.graceTimer);
-    // Someone left: whatever was kept for a summary is forgotten now.
+    // Someone left for good (a dropped phone keeps its seat during the grace
+    // period and never gets here): the call's text is forgotten now.
     room.transcript = [];
+    room.history.splice(0);
     for (const m of room.members) m.summaryConsent = null;
     if (room.members.length === 0) this.rooms.delete(room.id);
   }

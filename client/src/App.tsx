@@ -4,6 +4,7 @@ import { CallSession } from './call/session.ts';
 import { CallScreen } from './components/CallScreen.tsx';
 import { FaceToFace } from './components/FaceToFace.tsx';
 import { VoiceMessage } from './components/VoiceMessage.tsx';
+import { LAST_ROOM_KEY, PrivacyDashboard } from './components/PrivacyDashboard.tsx';
 import { Lobby } from './components/Lobby.tsx';
 
 function roomFromUrl(): string | null {
@@ -41,6 +42,7 @@ export function App() {
       return;
     }
     if (!invitedRoom) history.replaceState(null, '', `?room=${roomId}`);
+    localStorage.setItem(LAST_ROOM_KEY, roomId); // for the privacy dashboard
     setSession(new CallSession(roomId, participant, stream));
   }
 
@@ -48,5 +50,6 @@ export function App() {
   const mode = new URLSearchParams(location.search).get('mode');
   if (mode === 'face') return <FaceToFace />;
   if (mode === 'voice') return <VoiceMessage />;
+  if (mode === 'privacy') return <PrivacyDashboard />;
   return <Lobby invited={invitedRoom !== null} error={error} onStart={start} />;
 }

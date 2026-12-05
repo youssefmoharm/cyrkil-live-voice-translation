@@ -725,3 +725,52 @@ test('summary: a "no" tells the asker and keeps nothing', async () => {
   a.send({ type: 'summary-make' });
   expect((await a.next('error')).message).toContain('both people');
 });
+
+test('privacy: GET /api/privacy shows counts only, DELETE /api/feedback removes a call', async () => {
+  const { app, a, b } = await startCustomRoom({});
+  say(a, 'p1', 'سر خاص جدا');
+  await b.next('peer-translation');
+  const live = await app.inject({ method: 'GET', url: '/api/privacy?room=custom1' });
+  expect(live.json()).toMatchObject({
+    callOpen: true,
+    peopleConnected: 2,
+    contextSentences: 1,
+    summaryOn: false,
+    summarySentences: 0,
+    feedbackEntries: 0,
+  });
+  expect(live.body).not.toContain('سر'); // never the content
+
+  const fb = {
+    roomId: 'custom1',
+    rating: 5,
+    issues: [],
+    comment: 'great',
+    language: 'ar-EG',
+    peerLanguage: 'en-US',
+    durationSec: 10,
+    translations: 1,
+  };
+  await app.inject({ method: 'POST', url: '/api/feedback', payload: fb });
+  await app.inject({ method: 'POST', url: '/api/feedback', payload: { ...fb, roomId: 'other1' } });
+  expect(
+    (await app.inject({ method: 'GET', url: '/api/privacy?room=custom1' })).json(),
+  ).toMatchObject({
+    feedbackEntries: 1,
+  });
+  const del = await app.inject({ method: 'DELETE', url: '/api/feedback?room=custom1' });
+  expect(del.json()).toEqual({ removed: 1 });
+  const left = (await app.inject({ method: 'GET', url: '/api/feedback' })).json();
+  expect(left.summary.responses).toBe(1); // the other call's feedback stays
+
+  a.send({ type: 'leave' });
+  b.send({ type: 'leave' });
+  await new Promise((r) => setTimeout(r, 50));
+  expect(
+    (await app.inject({ method: 'GET', url: '/api/privacy?room=custom1' })).json(),
+  ).toMatchObject({
+    callOpen: false,
+    contextSentences: 0,
+  });
+  expect((await app.inject({ method: 'GET', url: '/api/privacy?room=bad!' })).statusCode).toBe(400);
+});
