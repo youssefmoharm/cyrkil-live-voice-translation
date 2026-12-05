@@ -365,7 +365,11 @@ export class CallSession {
       status: held ? 'held' : 'played',
       audio: held ? audio : null,
     });
-    if (held) return; // the reviewer wants a person to confirm first
+    // The reviewer wants a person to confirm first. Audio-only listeners cannot
+    // see the button, so the server already put a spoken warning in front.
+    if (held && this.me.access !== 'audio-only') return;
+    if (held) this.upsertCaption(p.id, { mine: false, status: 'played' });
+    if (this.me.access === 'text-only') navigator.vibrate?.(60);
     this.player.enqueue({
       id: p.id,
       audioBase64: audio,
@@ -562,6 +566,10 @@ export class CallSession {
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`Feedback failed: ${res.status}`);
+  }
+
+  get access() {
+    return this.me.access ?? 'standard';
   }
 
   /** Note shown on sensitive captions, in this person's own language. */

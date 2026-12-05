@@ -1,5 +1,6 @@
 import {
   AI_DISCLOSURE,
+  HELD_SPOKEN_WARNING,
   PLEASE_REPEAT,
   type ClientMessage,
   type Language,
@@ -49,7 +50,10 @@ export class TranslationPipeline {
   async disclose(member: Member): Promise<void> {
     const { language, gender } = member.participant;
     const text = AI_DISCLOSURE[language];
-    const audio = await this.safeSynthesize(text, language, gender === 'male' ? 'female' : 'male');
+    const audio =
+      member.participant.access === 'text-only'
+        ? null
+        : await this.safeSynthesize(text, language, gender === 'male' ? 'female' : 'male');
     member.conn?.send({ type: 'disclosure', text, audio: toBase64(audio) });
   }
 
@@ -98,7 +102,10 @@ export class TranslationPipeline {
         'low ASR confidence',
       );
       const text = PLEASE_REPEAT[source];
-      const audio = await this.safeSynthesize(text, source, 'female');
+      const audio =
+        speaker.participant.access === 'text-only'
+          ? null
+          : await this.safeSynthesize(text, source, 'female');
       return () =>
         speaker.conn?.send({ type: 'please-repeat', id: msg.id, text, audio: toBase64(audio) });
     }
@@ -162,11 +169,21 @@ export class TranslationPipeline {
     // 4. Speech. Approved translations are streamed: the listener's phone
     // starts playing on the first chunk instead of waiting for the whole MP3.
     // Held ones are synthesized in full, so "play anyway" is instant.
+    // Text-only listeners (hearing loss) get captions and no voice: no TTS at all.
+    // Audio-only listeners (low vision) cannot see a held warning, so a held
+    // translation is synthesized with a spoken warning in front of it.
     const gender = speaker.participant.gender;
-    const stream = outcome.approved
-      ? await this.openSpeechStream(result.translation, target, gender, msg.id)
-      : null;
-    const audio = stream ? null : await this.safeSynthesize(result.translation, target, gender);
+    const access = listener.participant.access ?? 'standard';
+    const spoken =
+      access === 'audio-only' && !outcome.approved
+        ? `${HELD_SPOKEN_WARNING[target]} ${result.translation}`
+        : result.translation;
+    const stream =
+      outcome.approved && access !== 'text-only'
+        ? await this.openSpeechStream(spoken, target, gender, msg.id)
+        : null;
+    const audio =
+      stream || access === 'text-only' ? null : await this.safeSynthesize(spoken, target, gender);
     // With streaming, this is the time to the first audio chunk.
     const t3 = this.now();
 

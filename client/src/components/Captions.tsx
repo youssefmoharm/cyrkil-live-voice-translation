@@ -5,6 +5,8 @@ import type { Caption } from '../call/session.ts';
 export function Captions(props: {
   captions: Caption[];
   sensitiveNote: string;
+  /** Text-only mode: larger translation text. */
+  large?: boolean;
   onPlayHeld: (id: string) => void;
 }) {
   const end = useRef<HTMLDivElement | null>(null);
@@ -44,7 +46,7 @@ export function Captions(props: {
           )}
           {c.translation && (
             <p
-              className={`mt-1 text-[17px] leading-snug font-medium ${c.status === 'repeat' ? 'text-amber-200' : ''}`}
+              className={`mt-1 ${props.large ? 'text-2xl' : 'text-[17px]'} leading-snug font-medium ${c.status === 'repeat' ? 'text-amber-200' : ''}`}
               dir="auto"
             >
               {c.translation}
