@@ -243,7 +243,7 @@ function ControlButton(props: {
     : props.off
       ? 'w-14 bg-fg text-canvas hover:bg-white'
       : cx(
-          'w-14 border bg-raised text-fg hover:bg-[#1e222c]',
+          'w-14 border bg-raised text-fg hover:bg-raised-hover',
           props.listening ? 'listening-ring border-ok/60 text-ok-text' : 'border-line-strong',
         );
   return (
@@ -318,7 +318,7 @@ export function CallScreen({ session }: { session: CallSession }) {
 
         {!hasRemoteVideo && (
           // pb-24 keeps the text clear of the self-view tile in the bottom-right corner.
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[radial-gradient(60%_60%_at_50%_40%,rgb(91_91_214/0.16),transparent)] px-6 pb-24 text-center lg:pb-0 phone-landscape:pb-0">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 pb-24 text-center lg:pb-0 phone-landscape:pb-0">
             <span className="grid h-16 w-16 place-items-center rounded-full border border-line-strong bg-raised lg:h-20 lg:w-20">
               <UserIcon className="h-8 w-8 text-subtle lg:h-9 lg:w-9" />
             </span>
@@ -569,7 +569,7 @@ export function CallScreen({ session }: { session: CallSession }) {
                   key={q}
                   type="button"
                   onClick={() => session.sendTyped(q)}
-                  className="h-8 shrink-0 rounded-full border border-line-strong bg-raised px-3 text-xs text-fg transition-colors hover:bg-[#1e222c]"
+                  className="h-8 shrink-0 rounded-full border border-line-strong bg-raised px-3 text-xs text-fg transition-colors hover:bg-raised-hover"
                   dir="auto"
                 >
                   {q}

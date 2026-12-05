@@ -282,7 +282,7 @@ function Half(props: {
             type="submit"
             aria-label={`Send (${props.side})`}
             disabled={!typed.trim()}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line-strong bg-raised text-fg transition-colors hover:bg-[#1e222c] disabled:text-subtle"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line-strong bg-raised text-fg transition-colors hover:bg-raised-hover disabled:text-subtle"
           >
             <SendIcon className="h-[18px] w-[18px]" />
           </button>

@@ -23,7 +23,7 @@ export type ButtonSize = 'sm' | 'md' | 'lg';
 const VARIANT: Record<ButtonVariant, string> = {
   primary:
     'bg-accent text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] hover:bg-accent-hover',
-  secondary: 'border border-line-strong bg-raised text-fg hover:bg-[#1e222c]',
+  secondary: 'border border-line-strong bg-raised text-fg hover:bg-raised-hover',
   ghost: 'text-muted hover:bg-white/5 hover:text-fg',
   danger: 'bg-danger text-white hover:bg-danger-hover',
   'danger-soft': 'border border-danger/30 bg-danger/10 text-danger-text hover:bg-danger/20',
