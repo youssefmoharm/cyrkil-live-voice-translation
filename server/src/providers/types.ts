@@ -1,4 +1,4 @@
-import type { Formality, Gender, Language } from '@cyrkil/shared';
+import type { Formality, Gender, GlossaryEntry, Language } from '@cyrkil/shared';
 
 export interface TranslationRequest {
   text: string;
@@ -12,6 +12,8 @@ export interface TranslationRequest {
   formality: Formality;
   /** The last few sentences of this call, oldest first, for context only. */
   context?: ContextTurn[];
+  /** Personal glossary entries that occur in this sentence (both people's). */
+  glossary?: GlossaryEntry[];
 }
 
 export interface ContextTurn {

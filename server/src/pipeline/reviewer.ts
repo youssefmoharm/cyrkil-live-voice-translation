@@ -1,5 +1,6 @@
-import type { ReviewWarning } from '@cyrkil/shared';
+import type { GlossaryEntry, Language, ReviewWarning } from '@cyrkil/shared';
 import type { TranslationResult } from '../providers/types.ts';
+import { glossaryMisses } from './glossary.ts';
 import { missingNumbers } from './numbers.ts';
 
 // Words that mark medical, legal or financial content, as a deterministic
@@ -39,6 +40,9 @@ export interface ReviewInput {
   original: string;
   confidence: number | null;
   result: TranslationResult;
+  /** Glossary entries found in the original (optional). */
+  glossary?: GlossaryEntry[];
+  target?: Language;
 }
 
 export interface ReviewOutcome {
@@ -54,7 +58,7 @@ const squash = (s: string) => s.toLowerCase().replace(/[\s\p{P}]+/gu, '');
  * Reviews a translation before it is played. Low ASR confidence is handled
  * earlier (the pipeline says "please repeat" and never translates).
  */
-export function review({ original, result }: ReviewInput): ReviewOutcome {
+export function review({ original, result, glossary, target }: ReviewInput): ReviewOutcome {
   const warnings: ReviewWarning[] = [];
 
   const missing = missingNumbers(original, result.translation);
@@ -75,6 +79,15 @@ export function review({ original, result }: ReviewInput): ReviewOutcome {
       warnings.push({
         kind: 'name-mismatch',
         detail: `"${source}" may have been changed or dropped.`,
+      });
+    }
+  }
+
+  if (glossary?.length && target) {
+    for (const miss of glossaryMisses(glossary, result.translation, target)) {
+      warnings.push({
+        kind: 'glossary-mismatch',
+        detail: `Glossary term "${miss.term}" should be "${miss.translation || miss.term}".`,
       });
     }
   }

@@ -391,13 +391,18 @@ export class CallSession {
     // Loaded on demand: the Speech SDK is most of the bundle.
     const { Recognizer } = await import('./recognizer.ts');
     if (this.recognizer || !this.state.localStream) return;
-    const rec = new Recognizer(this.state.localStream, this.me.language, {
-      onUtterance: (u) => this.onRecognized(u),
-      onPartial: (partial) => {
-        if (!this.player.isPlaying) this.set({ partial });
+    const rec = new Recognizer(
+      this.state.localStream,
+      this.me.language,
+      {
+        onUtterance: (u) => this.onRecognized(u),
+        onPartial: (partial) => {
+          if (!this.player.isPlaying) this.set({ partial });
+        },
+        onError: (detail) => this.set({ notice: `Speech recognition error: ${detail}` }),
       },
-      onError: (detail) => this.set({ notice: `Speech recognition error: ${detail}` }),
-    });
+      (this.me.glossary ?? []).flatMap((g) => [g.term, g.translation]).filter(Boolean),
+    );
     this.recognizer = rec;
     try {
       await rec.start();

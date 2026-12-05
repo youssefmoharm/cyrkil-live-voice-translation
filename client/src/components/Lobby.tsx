@@ -5,10 +5,12 @@ import {
   NOT_FOR_EMERGENCIES,
   type Formality,
   type Gender,
+  type GlossaryEntry,
   type Language,
   type Participant,
 } from '@cyrkil/shared';
 import { useState } from 'react';
+import { GlossaryEditor, loadGlossary, saveGlossary } from './GlossaryEditor.tsx';
 import { CheckIcon, GlobeIcon } from './icons.tsx';
 
 const saved = (): Partial<Participant> => {
@@ -96,11 +98,18 @@ export function Lobby(props: {
   const [language, setLanguage] = useState<Language>(initial.language ?? 'ar-EG');
   const [gender, setGender] = useState<Gender>(initial.gender ?? 'male');
   const [formality, setFormality] = useState<Formality>(initial.formality ?? 'vous');
+  const [glossary, setGlossary] = useState<GlossaryEntry[]>(loadGlossary);
   const [busy, setBusy] = useState(false);
+
+  function updateGlossary(list: GlossaryEntry[]) {
+    setGlossary(list);
+    saveGlossary(list);
+  }
 
   async function submit() {
     const p: Participant = { language, gender, formality };
     localStorage.setItem('cyrkil-settings', JSON.stringify(p));
+    if (glossary.length) p.glossary = glossary;
     setBusy(true);
     await props.onStart(p);
     setBusy(false);
@@ -206,6 +215,24 @@ export function Lobby(props: {
               />
             </fieldset>
           )}
+
+          <details className="group rounded-2xl bg-white/5 ring-1 ring-white/10">
+            <summary className="flex cursor-pointer list-none items-center justify-between p-3.5 text-sm font-medium">
+              <span>
+                More options{' '}
+                <span className="font-normal text-white/40">(optional, all off by default)</span>
+              </span>
+              <span className="text-white/40 transition group-open:rotate-180">▾</span>
+            </summary>
+            <div className="flex flex-col gap-5 px-3.5 pb-4">
+              <fieldset className="min-w-0">
+                <SectionLabel>
+                  My glossary{glossary.length ? ` · ${glossary.length}` : ''}
+                </SectionLabel>
+                <GlossaryEditor value={glossary} onChange={updateGlossary} />
+              </fieldset>
+            </div>
+          </details>
 
           <EmergencyNotice />
         </div>

@@ -144,10 +144,18 @@ export class Recognizer {
   private readonly stream: MediaStream;
   private readonly language: Language;
   private readonly handlers: RecognizerHandlers;
+  private readonly extraPhrases: string[];
 
-  constructor(stream: MediaStream, language: Language, handlers: RecognizerHandlers) {
+  constructor(
+    stream: MediaStream,
+    language: Language,
+    handlers: RecognizerHandlers,
+    /** Extra words to expect, e.g. the user's glossary terms. */
+    extraPhrases: string[] = [],
+  ) {
     this.language = language;
     this.handlers = handlers;
+    this.extraPhrases = extraPhrases;
     // The SDK may stop the tracks it is given, so it gets its own copy.
     this.stream = new MediaStream(stream.getAudioTracks().map((t) => t.clone()));
   }
@@ -170,7 +178,7 @@ export class Recognizer {
     this.recognizer = rec;
 
     const phrases = sdk.PhraseListGrammar.fromRecognizer(rec);
-    PHRASES[this.language].forEach((p) => phrases.addPhrase(p));
+    [...PHRASES[this.language], ...this.extraPhrases].forEach((p) => phrases.addPhrase(p));
 
     rec.sessionStarted = () => {
       // Only the first session: later reconnects show up as drift instead.

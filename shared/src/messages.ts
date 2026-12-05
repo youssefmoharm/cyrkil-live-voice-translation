@@ -5,10 +5,24 @@ import { FormalitySchema, GenderSchema, LanguageSchema } from './languages.ts';
 // "please repeat", and the automatic-translation note).
 export * from './strings.ts';
 
+/**
+ * One personal glossary entry: a family name, company name or recurring term.
+ * With a translation, it must be translated exactly that way; without one, it
+ * is kept as it is (transliterated into another script if needed).
+ */
+export const GlossaryEntrySchema = z.object({
+  term: z.string().trim().min(1).max(60),
+  translation: z.string().trim().max(60).default(''),
+});
+export type GlossaryEntry = z.infer<typeof GlossaryEntrySchema>;
+export const MAX_GLOSSARY_ENTRIES = 30;
+
 export const ParticipantSchema = z.object({
   language: LanguageSchema,
   gender: GenderSchema,
   formality: FormalitySchema,
+  /** Optional personal glossary; kept on the phone, sent only for this call. */
+  glossary: z.array(GlossaryEntrySchema).max(MAX_GLOSSARY_ENTRIES).optional(),
 });
 export type Participant = z.infer<typeof ParticipantSchema>;
 
@@ -73,7 +87,8 @@ export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 // Server -> client
 // ---------------------------------------------------------------------------
 
-export type ReviewWarningKind = 'number-mismatch' | 'name-mismatch' | 'low-confidence';
+export type ReviewWarningKind =
+  'number-mismatch' | 'name-mismatch' | 'glossary-mismatch' | 'low-confidence';
 
 export interface ReviewWarning {
   kind: ReviewWarningKind;
