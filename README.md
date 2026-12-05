@@ -348,27 +348,31 @@ Measured on a real call between two phones with `GET /api/metrics`, from the end
 
 **Result:** about 1 s faster than the first call (mean 3579 → 2561 ms), still **above the 2-second target**. 4 of 18 sentences were under 2 s. Translation and text-to-speech are now the largest stages, so the next change streams the translated voice (see below).
 
-**Third measurement, with the streamed voice** (see [How latency is kept down](#how-latency-is-kept-down)). Same day, same setup. English → Arabic only; Arabic → English and the French directions are still to be measured with this version.
+**Third measurement, with the streamed voice** (see [How latency is kept down](#how-latency-is-kept-down)). Same day, same setup, two calls on this version. The French directions are still to be measured.
 
 | Language Direction | Samples | Mean (ms) | Median (ms) | P90, worst 10% (ms) | Target |
 |---|---:|---:|---:|---:|---|
-| English → Egyptian Arabic | 18 | 1742 | 1595 | 2481 | < 2000 ms average |
+| Egyptian Arabic → English | 6 | 2071 | 1970 | 2505 | < 2000 ms average |
+| English → Egyptian Arabic | 25 | 1741 | 1638 | 2481 | < 2000 ms average |
+| Egyptian Arabic → French | not yet measured | | | | < 2000 ms average |
+| French → Egyptian Arabic | not yet measured | | | | < 2000 ms average |
+| **All measured directions** | 31 | 1805 | 1711 | 2481 | < 2000 ms average |
 
-**Result:** **under the 2-second target** for English → Arabic (mean 1742 ms; 14 of 18 sentences under 2 s). Translation (median 833 ms) is now the largest stage. Caveat: the speech-recognition stage read 0 ms on 7 of these 18 sentences, which means the end of speech was timed slightly late (see the clock-fix note below), so the true average may be up to about 0.1 to 0.2 s higher.
+**Result, with a correction:** as measured, the average is 1805 ms (23 of 31 sentences under 2 s). **These totals are too low.** The speech-recognition stage read a median of 3 to 7 ms, which is impossible: Azure only finalises a sentence after 500 ms of silence. The clock fix used in the 2nd and 3rd calls timed the end of speech from interim results, which arrive a few hundred ms late, so it hid most of that wait. Replacing the measured recognition stage with the 500 ms pause gives an estimated **≈ 2.2 s for English → Arabic, ≈ 2.5 s for Arabic → English, and ≈ 2.7 s for the 2nd call**. So the target is **not yet met**. The timing is fixed again in the code (see the clock-fix note below), and the next call will measure it directly.
 
 ### Where the time goes
 
 Per-stage medians, also from `/api/metrics`:
 
-| Processing Stage | 1st call, Arabic → English (ms) | 1st call, English → Arabic (ms) | 2nd call, Arabic → English (ms) | 3rd call (streamed voice), English → Arabic (ms) |
-|---|---:|---:|---:|---:|
-| Speech recognition final result (`asrMs`, after the silence wait) | 1519 | 331 | 263 | 47 |
-| Phone → server (`uplinkMs`) | 117 | 121 | 129 | 109 |
-| Translation, LLM (`translateMs`) | 1003 | 1031 | 775 | 833 |
-| Internal Review (`reviewMs`) | 0 | 0 | 0 | 0 |
-| Text-to-Speech (`ttsMs`; from the 3rd call, time to the first audio piece) | 646 | 790 | 740 | 470 |
-| Server → listener's phone and playback start (`deliveryMs`) | 248 | 129 | 253 | 122 |
-| **Total End-to-End** | **3449** | **2599** | **2411** | **1595** |
+| Processing Stage | 1st call, Arabic → English (ms) | 1st call, English → Arabic (ms) | 2nd call, Arabic → English (ms) | 3rd (streamed voice), English → Arabic (ms) | 3rd (streamed voice), Arabic → English (ms) |
+|---|---:|---:|---:|---:|---:|
+| Speech recognition final result (`asrMs`, after the silence wait) | 1519 | 331 | 263 | 3 | 7 |
+| Phone → server (`uplinkMs`) | 117 | 121 | 129 | 107 | 110 |
+| Translation, LLM (`translateMs`) | 1003 | 1031 | 775 | 846 | 1144 |
+| Internal Review (`reviewMs`) | 0 | 0 | 0 | 0 | 0 |
+| Text-to-Speech (`ttsMs`; from the 3rd call, time to the first audio piece) | 646 | 790 | 740 | 458 | 690 |
+| Server → listener's phone and playback start (`deliveryMs`) | 248 | 129 | 253 | 135 | 122 |
+| **Total End-to-End** | **3449** | **2599** | **2411** | **1638** | **1970** |
 
 What this first measurement shows:
 
@@ -384,7 +388,7 @@ For reference, the translation step alone, measured in the offline test-sentence
 - The silence that ends a sentence is 500 ms by default (it was 700 ms in the first measurement) and can be lowered with `SPEECH_SILENCE_MS`.
 - Groq was chosen as the translator for its fast inference; a short prompt and JSON output keep responses small.
 - The internal reviewer is plain code, not a second model call, so it adds almost nothing.
-- **Clock fix for the recognition stage.** The end of speech is now timed on the phone's real clock, re-anchored on every sentence's interim results, instead of the speech SDK's audio clock (which drifted by about 1% and made the recognition stage look longer and longer during a call). It can read up to about 0.1 to 0.2 s low, because the anchor includes the delay of the fastest interim result.
+- **Clock fix for the recognition stage.** The speech SDK's audio clock drifts by about 1% from the phone's real clock, which made the recognition stage look longer and longer during a call. The first fix (2nd and 3rd calls) re-anchored every sentence on its interim results, but those arrive a few hundred ms late, so the stage read too low (near 0). The current fix keeps the session's own clock and only corrects it for the *change* in interim-result timing over the call, so the constant delay cancels out. In a simulation with 1% drift it reads up to about 0.2 s high (the safe direction), never low.
 - **Connections kept warm.** All calls to Groq, Gemini and Azure text-to-speech share one keep-alive connection pool (60 s idle instead of Node's default 4 s), and the server re-opens them every 25 s while anyone is in a call, so a sentence does not pay for a new TLS handshake.
 - **Shorter end-of-speech pause:** 500 ms by default (was 700 ms).
 - **Streamed voice.** The translated voice is sent to the listener's phone in pieces as Azure produces it, and plays from the first piece (MediaSource), instead of waiting for the whole MP3. From this change on, `ttsMs` is the time to the first audio piece. Phones without MediaSource for MP3 collect the pieces and play them as one file, as before. Translations the reviewer holds back are still synthesized in full, so "Play anyway" stays instant.
