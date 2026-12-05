@@ -28,6 +28,7 @@ export interface Caption {
   translation: string | null;
   sensitive: boolean;
   warnings: ReviewWarning[];
+  tone?: TranslationPayload['tone'];
   status: 'translating' | 'played' | 'held' | 'ignored' | 'repeat';
   /** Kept for held translations so "Play anyway" can play them. */
   audio?: string | null;
@@ -351,6 +352,7 @@ export class CallSession {
       translation: p.translation,
       sensitive: p.sensitive,
       warnings: p.warnings,
+      tone: p.tone,
     };
   }
 

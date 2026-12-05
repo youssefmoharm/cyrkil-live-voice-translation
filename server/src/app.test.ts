@@ -422,3 +422,33 @@ test('standard listener: a held translation is synthesized without the spoken wa
   await b.next('peer-translation');
   expect(texts.at(-1)).toBe('The price is 215 euros.');
 });
+
+test('tone carry-over: off by default, and a speaker who turns it on gets prosody', async () => {
+  const tones: unknown[] = [];
+  const synth: SpeechSynthesizer = {
+    async synthesize(_text, _lang, _gender, tone) {
+      tones.push(tone);
+      return Buffer.from('mp3');
+    },
+  };
+  const echo: Translator = {
+    async translate(req) {
+      return {
+        translation: req.text === 'تعالى بسرعة' ? 'Come quickly' : 'Hi',
+        names: [],
+        sensitive: false,
+      };
+    },
+  };
+  const { a, b } = await startCustomRoom({
+    translator: echo,
+    synthesizer: synth,
+    a: { carryTone: true },
+  });
+  tones.length = 0; // disclosures
+  say(a, 'tone1', 'تعالى بسرعة');
+  expect((await b.next('peer-translation')).payload.tone).toBe('urgent');
+  say(b, 'tone2', 'Hi');
+  expect((await a.next('peer-translation')).payload.tone).toBeUndefined();
+  expect(tones).toEqual(['urgent', undefined]);
+});

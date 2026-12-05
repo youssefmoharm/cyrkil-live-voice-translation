@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { Caption } from '../call/session.ts';
 
+const TONE_BADGE = { question: '❓ question', surprise: '😮 surprise', urgent: '⚡ urgent' };
+
 /** Live captions: the original and the translated text of each utterance. */
 export function Captions(props: {
   captions: Caption[];
@@ -25,6 +27,11 @@ export function Captions(props: {
         >
           <p className="mb-0.5 text-[10px] font-semibold tracking-wider text-white/50 uppercase">
             {c.mine ? 'You said' : 'They said'}
+            {c.tone && c.tone !== 'neutral' && (
+              <span className="ml-2 rounded-full bg-white/15 px-1.5 py-px tracking-normal normal-case">
+                {TONE_BADGE[c.tone]}
+              </span>
+            )}
           </p>
           <p className="text-xs text-white/60" dir="auto">
             {c.original}

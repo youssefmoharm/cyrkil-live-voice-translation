@@ -82,6 +82,34 @@ function Segmented<T extends string>(props: {
   );
 }
 
+export function Toggle(props: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  hint: string;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3">
+      <input
+        type="checkbox"
+        checked={props.checked}
+        onChange={(e) => props.onChange(e.target.checked)}
+        className="peer sr-only"
+      />
+      <span
+        aria-hidden="true"
+        className="mt-0.5 flex h-6 w-11 shrink-0 items-center rounded-full bg-white/15 p-0.5 transition peer-checked:bg-indigo-500 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-300 [&>span]:transition peer-checked:[&>span]:translate-x-5"
+      >
+        <span className="h-5 w-5 rounded-full bg-white shadow" />
+      </span>
+      <span className="flex flex-col">
+        <span className="text-sm font-medium">{props.label}</span>
+        <span className="text-xs text-white/45">{props.hint}</span>
+      </span>
+    </label>
+  );
+}
+
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <legend className="mb-2 text-xs font-semibold tracking-wider text-white/50 uppercase">
@@ -99,6 +127,7 @@ export function Lobby(props: {
   const [language, setLanguage] = useState<Language>(initial.language ?? 'ar-EG');
   const [gender, setGender] = useState<Gender>(initial.gender ?? 'male');
   const [formality, setFormality] = useState<Formality>(initial.formality ?? 'vous');
+  const [carryTone, setCarryTone] = useState(initial.carryTone ?? false);
   const [access, setAccess] = useState<AccessMode>(initial.access ?? 'standard');
   const [glossary, setGlossary] = useState<GlossaryEntry[]>(loadGlossary);
   const [busy, setBusy] = useState(false);
@@ -111,6 +140,7 @@ export function Lobby(props: {
   async function submit() {
     const p: Participant = { language, gender, formality };
     if (access !== 'standard') p.access = access;
+    if (carryTone) p.carryTone = true;
     localStorage.setItem('cyrkil-settings', JSON.stringify(p));
     if (glossary.length) p.glossary = glossary;
     setBusy(true);
@@ -228,6 +258,13 @@ export function Lobby(props: {
               <span className="text-white/40 transition group-open:rotate-180">▾</span>
             </summary>
             <div className="flex flex-col gap-5 px-3.5 pb-4">
+              <Toggle
+                checked={carryTone}
+                onChange={setCarryTone}
+                label="Carry over my tone"
+                hint="Questions, surprise and urgency are heard in the translated voice."
+              />
+
               <fieldset className="min-w-0">
                 <SectionLabel>Accessibility</SectionLabel>
                 <Segmented

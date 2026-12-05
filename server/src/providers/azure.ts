@@ -1,5 +1,5 @@
 import { httpFetch } from './http.ts';
-import type { Gender, Language } from '@cyrkil/shared';
+import type { Gender, Language, Tone } from '@cyrkil/shared';
 import type { SpeechSynthesizer } from './types.ts';
 
 // Neural voices per language and speaker gender, so the listener hears a
@@ -16,8 +16,20 @@ const escapeXml = (s: string) =>
     (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]!,
   );
 
-export function buildSsml(text: string, language: Language, gender: Gender): string {
-  return `<speak version="1.0" xml:lang="${language}"><voice name="${VOICES[language][gender]}">${escapeXml(text)}</voice></speak>`;
+// Prosody per tone. Every voice supports <prosody>, unlike speaking styles,
+// which few Arabic and French voices have. Neutral adds nothing.
+const PROSODY: Record<Exclude<Tone, 'neutral'>, string> = {
+  question: 'pitch="+6%"',
+  surprise: 'pitch="+12%" rate="+5%"',
+  urgent: 'pitch="+5%" rate="+15%" volume="+15%"',
+};
+
+export function buildSsml(text: string, language: Language, gender: Gender, tone?: Tone): string {
+  const body =
+    tone && tone !== 'neutral'
+      ? `<prosody ${PROSODY[tone]}>${escapeXml(text)}</prosody>`
+      : escapeXml(text);
+  return `<speak version="1.0" xml:lang="${language}"><voice name="${VOICES[language][gender]}">${body}</voice></speak>`;
 }
 
 /** Azure text-to-speech over REST. Returns MP3 bytes. */
@@ -30,8 +42,8 @@ export class AzureSynthesizer implements SpeechSynthesizer {
     this.region = region;
   }
 
-  async synthesize(text: string, language: Language, gender: Gender): Promise<Buffer> {
-    const res = await this.request(text, language, gender);
+  async synthesize(text: string, language: Language, gender: Gender, tone?: Tone): Promise<Buffer> {
+    const res = await this.request(text, language, gender, tone);
     return Buffer.from(await res.arrayBuffer());
   }
 
@@ -40,8 +52,9 @@ export class AzureSynthesizer implements SpeechSynthesizer {
     text: string,
     language: Language,
     gender: Gender,
+    tone?: Tone,
   ): Promise<AsyncIterable<Buffer>> {
-    const res = await this.request(text, language, gender);
+    const res = await this.request(text, language, gender, tone);
     const body = res.body;
     if (!body) throw new Error('Azure TTS returned no body');
     return (async function* () {
@@ -51,7 +64,12 @@ export class AzureSynthesizer implements SpeechSynthesizer {
     })();
   }
 
-  private async request(text: string, language: Language, gender: Gender): Promise<Response> {
+  private async request(
+    text: string,
+    language: Language,
+    gender: Gender,
+    tone?: Tone,
+  ): Promise<Response> {
     const res = await httpFetch(
       `https://${this.region}.tts.speech.microsoft.com/cognitiveservices/v1`,
       {
@@ -63,7 +81,7 @@ export class AzureSynthesizer implements SpeechSynthesizer {
           'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
           'User-Agent': 'cyrkil-prototype',
         },
-        body: buildSsml(text, language, gender),
+        body: buildSsml(text, language, gender, tone),
       },
     );
     if (!res.ok) {
