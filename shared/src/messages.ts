@@ -33,7 +33,12 @@ export const ParticipantSchema = z.object({
   glossary: z.array(GlossaryEntrySchema).max(MAX_GLOSSARY_ENTRIES).optional(),
   /** Optional accessibility mode; absent means standard. */
   access: AccessModeSchema.optional(),
+  /** Optional: carry over questions, surprise and urgency in the translated voice. */
+  carryTone: z.boolean().optional(),
 });
+
+/** How a sentence was said, carried into the translated voice when enabled. */
+export type Tone = 'neutral' | 'question' | 'surprise' | 'urgent';
 export type Participant = z.infer<typeof ParticipantSchema>;
 
 const RoomIdSchema = z
@@ -115,6 +120,8 @@ export interface TranslationPayload {
   sensitive: boolean;
   /** Non-empty when the reviewer held playback until the listener confirms. */
   warnings: ReviewWarning[];
+  /** Set when the speaker turned on tone carry-over. */
+  tone?: Tone;
 }
 
 export type ServerMessage =

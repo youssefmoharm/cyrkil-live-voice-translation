@@ -1,4 +1,4 @@
-import type { Formality, Gender, GlossaryEntry, Language } from '@cyrkil/shared';
+import type { Formality, Gender, GlossaryEntry, Language, Tone } from '@cyrkil/shared';
 
 export interface TranslationRequest {
   text: string;
@@ -37,7 +37,7 @@ export interface Translator {
 
 export interface SpeechSynthesizer {
   /** Returns MP3 bytes, or null when synthesis is unavailable (mock mode). */
-  synthesize(text: string, language: Language, gender: Gender): Promise<Buffer | null>;
+  synthesize(text: string, language: Language, gender: Gender, tone?: Tone): Promise<Buffer | null>;
   /**
    * Optional: the same MP3, as chunks while it is being synthesized. Resolves
    * once the provider has accepted the request (rejects on an HTTP error).
@@ -46,5 +46,6 @@ export interface SpeechSynthesizer {
     text: string,
     language: Language,
     gender: Gender,
+    tone?: Tone,
   ): Promise<AsyncIterable<Buffer>>;
 }

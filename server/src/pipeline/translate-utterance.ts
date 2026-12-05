@@ -4,12 +4,14 @@ import {
   PLEASE_REPEAT,
   type ClientMessage,
   type Language,
+  type Tone,
   type TranslationPayload,
 } from '@cyrkil/shared';
 import type { SpeechSynthesizer, Translator } from '../providers/types.ts';
 import type { LatencyLog, LatencySample } from './metrics.ts';
 import { glossaryFor } from './glossary.ts';
 import { review } from './reviewer.ts';
+import { detectTone, punctuateForTone } from './tone.ts';
 import type { Member, Room } from './room.ts';
 
 type Utterance = Extract<ClientMessage, { type: 'utterance' }>;
@@ -174,16 +176,24 @@ export class TranslationPipeline {
     // translation is synthesized with a spoken warning in front of it.
     const gender = speaker.participant.gender;
     const access = listener.participant.access ?? 'standard';
+    // Optional tone carry-over (the speaker's choice): no model call, just
+    // punctuation and prosody, so it adds no delay.
+    const tone: Tone | undefined = speaker.participant.carryTone
+      ? detectTone(msg.text, result.translation, source)
+      : undefined;
+    const said = tone ? punctuateForTone(result.translation, tone, target) : result.translation;
     const spoken =
       access === 'audio-only' && !outcome.approved
-        ? `${HELD_SPOKEN_WARNING[target]} ${result.translation}`
-        : result.translation;
+        ? `${HELD_SPOKEN_WARNING[target]} ${said}`
+        : said;
     const stream =
       outcome.approved && access !== 'text-only'
-        ? await this.openSpeechStream(spoken, target, gender, msg.id)
+        ? await this.openSpeechStream(spoken, target, gender, msg.id, tone)
         : null;
     const audio =
-      stream || access === 'text-only' ? null : await this.safeSynthesize(spoken, target, gender);
+      stream || access === 'text-only'
+        ? null
+        : await this.safeSynthesize(spoken, target, gender, tone);
     // With streaming, this is the time to the first audio chunk.
     const t3 = this.now();
 
@@ -195,6 +205,7 @@ export class TranslationPipeline {
       targetLanguage: target,
       sensitive: outcome.sensitive,
       warnings: outcome.warnings,
+      ...(tone ? { tone } : {}),
     };
 
     const sample: LatencySample = {
@@ -251,11 +262,14 @@ export class TranslationPipeline {
     language: Language,
     gender: 'male' | 'female',
     id: string,
+    tone?: Tone,
   ): Promise<{ first: Buffer; rest: AsyncIterator<Buffer> } | null> {
     const synth = this.deps.synthesizer;
     if (!synth.synthesizeStream) return null;
     try {
-      const rest = (await synth.synthesizeStream(text, language, gender))[Symbol.asyncIterator]();
+      const rest = (await synth.synthesizeStream(text, language, gender, tone))[
+        Symbol.asyncIterator
+      ]();
       const first = await rest.next();
       return first.done ? null : { first: first.value, rest };
     } catch (err) {
@@ -284,9 +298,14 @@ export class TranslationPipeline {
     send('', true);
   }
 
-  private async safeSynthesize(text: string, language: Language, gender: 'male' | 'female') {
+  private async safeSynthesize(
+    text: string,
+    language: Language,
+    gender: 'male' | 'female',
+    tone?: Tone,
+  ) {
     try {
-      return await this.deps.synthesizer.synthesize(text, language, gender);
+      return await this.deps.synthesizer.synthesize(text, language, gender, tone);
     } catch (err) {
       // Captions still go through; the listener just gets no audio.
       this.deps.log(
