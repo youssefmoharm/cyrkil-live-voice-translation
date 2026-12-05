@@ -17,6 +17,8 @@ export interface Config {
   speechSilenceMs: number;
   /** Folder with the built client, served at / in production. */
   clientDist: string | null;
+  /** Optional JSON Lines file where post-call feedback is appended. */
+  feedbackFile: string | null;
 }
 
 const blank = (v: string | undefined) => (v && v.trim() ? v.trim() : null);
@@ -58,5 +60,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     minAsrConfidence,
     speechSilenceMs,
     clientDist: blank(env.CLIENT_DIST),
+    feedbackFile: blank(env.FEEDBACK_FILE),
   };
 }

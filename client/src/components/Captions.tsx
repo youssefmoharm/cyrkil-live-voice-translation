@@ -19,24 +19,39 @@ export function Captions(props: {
       {props.captions.map((c) => (
         <li
           key={`${c.mine ? 'me' : 'peer'}-${c.id}`}
-          className={`max-w-[85%] rounded-2xl px-3 py-2 ${c.mine ? 'self-end bg-indigo-600/80' : 'self-start bg-white/10'} ${c.status === 'ignored' ? 'opacity-40' : ''}`}
+          className={`animate-fade-up max-w-[85%] rounded-2xl px-3.5 py-2.5 shadow-sm ${c.mine ? 'self-end rounded-br-md bg-gradient-to-br from-indigo-600 to-violet-600' : 'self-start rounded-bl-md bg-white/10 ring-1 ring-white/10'} ${c.status === 'ignored' ? 'opacity-40' : ''}`}
         >
+          <p className="mb-0.5 text-[10px] font-semibold tracking-wider text-white/50 uppercase">
+            {c.mine ? 'You said' : 'They said'}
+          </p>
           <p className="text-xs text-white/60" dir="auto">
             {c.original}
           </p>
-          {c.status === 'translating' && <p className="text-sm text-white/60">Translating…</p>}
+          {c.status === 'translating' && (
+            <p className="mt-1 flex items-center gap-2 text-sm text-white/60">
+              <span className="typing-dots">
+                <span />
+                <span />
+                <span />
+              </span>
+              Translating
+            </p>
+          )}
           {c.status === 'ignored' && (
             <p className="text-xs">
               Not sent: heard while a translation was playing. Tap Skip first to talk over it.
             </p>
           )}
           {c.translation && (
-            <p className={`text-base ${c.status === 'repeat' ? 'text-amber-200' : ''}`} dir="auto">
+            <p
+              className={`mt-1 text-[17px] leading-snug font-medium ${c.status === 'repeat' ? 'text-amber-200' : ''}`}
+              dir="auto"
+            >
               {c.translation}
             </p>
           )}
           {c.warnings.length > 0 && (
-            <div className="mt-1 rounded-lg bg-amber-400/20 p-2 text-xs text-amber-100">
+            <div className="mt-2 rounded-xl bg-amber-400/20 p-2 text-xs text-amber-100">
               <p className="font-semibold">⚠ Check before trusting this translation</p>
               <ul>
                 {c.warnings.map((w, i) => (

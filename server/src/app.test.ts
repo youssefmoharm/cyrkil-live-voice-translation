@@ -214,3 +214,34 @@ test('gives the translator the recent conversation as context', async () => {
   await a.next('peer-translation');
   expect(seen).toEqual([[], ['them:hello']]);
 });
+
+test('POST /api/feedback stores a rating and GET /api/feedback summarises it', async () => {
+  const app = await buildApp({}, { config });
+  const good = {
+    roomId: 'abcd12',
+    rating: 4,
+    issues: ['delay'],
+    comment: 'Worked well',
+    language: 'ar-EG',
+    peerLanguage: 'fr-FR',
+    durationSec: 95,
+    translations: 7,
+  };
+  const ok = await app.inject({ method: 'POST', url: '/api/feedback', payload: good });
+  expect(ok.statusCode).toBe(201);
+
+  const bad = await app.inject({
+    method: 'POST',
+    url: '/api/feedback',
+    payload: { ...good, rating: 9 },
+  });
+  expect(bad.statusCode).toBe(400);
+
+  const report = (await app.inject({ method: 'GET', url: '/api/feedback' })).json() as {
+    summary: { responses: number; averageRating: number; issues: Record<string, number> };
+  };
+  expect(report.summary.responses).toBe(1);
+  expect(report.summary.averageRating).toBe(4);
+  expect(report.summary.issues.delay).toBe(1);
+  await app.close();
+});

@@ -1,12 +1,24 @@
 import { LANGUAGE_LABELS } from '@cyrkil/shared';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { CallSession } from '../call/session.ts';
+import type { CallSession, CallState } from '../call/session.ts';
 import { Captions } from './Captions.tsx';
+import { CallEnded, formatDuration } from './Feedback.tsx';
+import {
+  CamIcon,
+  CamOffIcon,
+  MicIcon,
+  MicOffIcon,
+  PhoneDownIcon,
+  SendIcon,
+  ShareIcon,
+  UserIcon,
+} from './icons.tsx';
 import { EmergencyNotice } from './Lobby.tsx';
 
 function Video(props: {
   stream: MediaStream | null;
   muted?: boolean;
+  mirror?: boolean;
   className: string;
   onElement?: (el: HTMLVideoElement | null) => void;
 }) {
@@ -34,15 +46,15 @@ function Video(props: {
         autoPlay
         playsInline
         muted={props.muted}
-        className="h-full w-full object-cover"
+        className={`h-full w-full object-cover ${props.mirror ? '-scale-x-100' : ''}`}
       />
       {blocked && (
         <button
           type="button"
-          className="absolute inset-0 m-auto h-12 w-48 rounded-full bg-white/90 font-semibold text-gray-900"
+          className="absolute inset-0 m-auto h-12 w-52 rounded-full bg-white/95 font-semibold text-gray-900 shadow-xl"
           onClick={() => ref.current?.play().then(() => setBlocked(false))}
         >
-          Tap to turn on sound
+          🔊 Tap to turn on sound
         </button>
       )}
     </div>
@@ -61,19 +73,87 @@ function ShareLink() {
     }
     await navigator.clipboard.writeText(url);
     setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
   }
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl bg-white/10 p-4 text-center">
-      <p>Send this link to the other person. They open it on their phone and tap Join.</p>
-      <code className="break-all rounded bg-black/40 px-2 py-1 text-xs">{url}</code>
+    <div className="animate-fade-up flex flex-col gap-3 rounded-3xl bg-white/5 p-4 ring-1 ring-white/10">
+      <div>
+        <p className="font-semibold">Invite the other person</p>
+        <p className="text-sm text-white/60">
+          Send them this link. They open it on their phone and tap Join.
+        </p>
+      </div>
+      <code className="truncate rounded-xl bg-black/40 px-3 py-2 text-xs text-white/70">{url}</code>
       <button
         type="button"
         onClick={share}
-        className="rounded-full bg-white px-5 py-2 font-semibold text-gray-900"
+        className="flex items-center justify-center gap-2 rounded-2xl bg-white p-3 font-semibold text-gray-900 transition active:scale-[0.98]"
       >
+        <ShareIcon className="h-5 w-5" />
         {copied ? 'Link copied' : 'Share link'}
       </button>
     </div>
+  );
+}
+
+function CallTimer({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <span className="tabular-nums">
+      {formatDuration(Math.max(0, Math.floor((now - since) / 1000)))}
+    </span>
+  );
+}
+
+function statusOf(s: CallState): { text: string; tone: 'ok' | 'wait' | 'bad' } {
+  if (!s.online) return { text: 'Reconnecting…', tone: 'bad' };
+  if (s.phase === 'connecting') return { text: 'Connecting…', tone: 'wait' };
+  if (s.phase === 'waiting') return { text: 'Waiting for the other person', tone: 'wait' };
+  if (s.phase === 'consent' && !s.disclosure)
+    return { text: 'Waiting for the other person to accept', tone: 'wait' };
+  if (s.rtc === 'connected') return { text: 'Connected', tone: 'ok' };
+  if (s.rtc === 'failed' || s.rtc === 'disconnected')
+    return { text: 'Video reconnecting…', tone: 'bad' };
+  return { text: 'Connecting video…', tone: 'wait' };
+}
+
+const DOT = {
+  ok: 'bg-emerald-400',
+  wait: 'bg-amber-300 animate-pulse',
+  bad: 'bg-red-400 animate-pulse',
+};
+
+function ControlButton(props: {
+  label: string;
+  ariaLabel?: string;
+  onClick: () => void;
+  danger?: boolean;
+  off?: boolean;
+  children: React.ReactNode;
+}) {
+  const color = props.danger
+    ? 'bg-red-600 text-white shadow-lg shadow-red-900/40 w-16'
+    : props.off
+      ? 'bg-white text-gray-900 w-14'
+      : 'bg-white/10 text-white ring-1 ring-white/10 w-14';
+  return (
+    <button
+      type="button"
+      onClick={props.onClick}
+      aria-label={props.ariaLabel ?? props.label}
+      className="flex flex-col items-center gap-1 text-[11px] text-white/60"
+    >
+      <span
+        className={`grid h-14 ${color} place-items-center rounded-full transition active:scale-90`}
+      >
+        {props.children}
+      </span>
+      {props.label}
+    </button>
   );
 }
 
@@ -87,83 +167,129 @@ export function CallScreen({ session }: { session: CallSession }) {
 
   if (s.phase === 'ended' || s.phase === 'room-full') {
     return (
-      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-gray-950 p-6 text-center text-white">
-        <p className="text-xl">{s.endedReason}</p>
-        <a href="/" className="rounded-full bg-white px-5 py-2 font-semibold text-gray-900">
-          New call
-        </a>
-      </main>
+      <CallEnded
+        reason={s.endedReason}
+        summary={session.summary}
+        onSubmit={(rating, issues, comment) => session.sendFeedback(rating, issues, comment)}
+      />
     );
   }
 
-  const status = !s.online
-    ? 'Reconnecting…'
-    : s.phase === 'connecting'
-      ? 'Connecting…'
-      : s.phase === 'waiting'
-        ? 'Waiting for the other person'
-        : s.phase === 'consent' && !s.disclosure
-          ? 'Waiting for the other person to accept'
-          : s.rtc === 'connected'
-            ? 'Connected'
-            : s.rtc === 'failed' || s.rtc === 'disconnected'
-              ? 'Video reconnecting…'
-              : 'Connecting video…';
+  const status = statusOf(s);
+  const hasRemoteVideo = !!s.remoteStream && s.rtc === 'connected';
 
   return (
-    <main className="flex h-dvh flex-col bg-gray-950 text-white">
-      <section className="relative h-[42dvh] shrink-0 bg-black">
-        <Video
-          stream={s.remoteStream}
-          className="h-full w-full object-cover"
-          onElement={setRemoteEl}
-        />
-        <Video
-          stream={s.localStream}
-          muted
-          className="absolute! right-3 bottom-3 h-28 w-20 rounded-lg border border-white/30"
-        />
-        <div className="absolute top-3 left-3 rounded-full bg-black/60 px-3 py-1 text-xs">
-          {status}
-          {s.peer && ` · ${LANGUAGE_LABELS[s.peer.language]}`}
+    <main className="flex h-dvh flex-col bg-[#05060f] text-white">
+      <section className="relative h-[40dvh] shrink-0 overflow-hidden rounded-b-3xl [clip-path:inset(0_round_0_0_1.5rem_1.5rem)] bg-gradient-to-b from-indigo-950 to-[#0b0d1f] shadow-2xl shadow-black/60">
+        <Video stream={s.remoteStream} className="h-full w-full" onElement={setRemoteEl} />
+
+        {!hasRemoteVideo && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
+            <span className="relative grid h-24 w-24 place-items-center rounded-full bg-white/10 ring-1 ring-white/15">
+              <span className="absolute inset-0 animate-ping rounded-full bg-indigo-400/20" />
+              <UserIcon className="h-10 w-10 text-white/60" />
+            </span>
+            <p className="pr-28 pl-6 text-sm text-white/70">
+              {s.peer ? `${LANGUAGE_LABELS[s.peer.language]} speaker` : status.text}
+            </p>
+          </div>
+        )}
+
+        {/* Top bar: status, peer language, timer */}
+        <div className="pt-safe absolute inset-x-0 top-0 flex items-start justify-between gap-2 bg-gradient-to-b from-black/70 to-transparent px-3 pb-8">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="inline-flex max-w-full items-center gap-2 self-start rounded-full bg-black/50 px-3 py-1.5 text-xs font-medium backdrop-blur">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[status.tone]}`} />
+              <span className="truncate">{status.text}</span>
+            </span>
+            {s.peer && (
+              <span className="self-start rounded-full bg-black/50 px-3 py-1 text-[11px] text-white/80 backdrop-blur">
+                They speak {LANGUAGE_LABELS[s.peer.language]}
+              </span>
+            )}
+          </div>
+          {s.liveSince !== null && (
+            <span className="flex items-center gap-1.5 rounded-full bg-black/50 px-3 py-1.5 text-xs font-medium backdrop-blur">
+              <span className="h-2 w-2 rounded-full bg-red-500" />
+              <CallTimer since={s.liveSince} />
+            </span>
+          )}
         </div>
+
+        {/* Self view */}
+        <div className="absolute right-3 bottom-3 h-32 w-24 overflow-hidden rounded-2xl bg-gray-800 shadow-xl ring-2 ring-white/20">
+          <Video stream={s.localStream} muted mirror className="h-full w-full" />
+          {!s.camOn && (
+            <div className="absolute inset-0 grid place-items-center bg-gray-800">
+              <CamOffIcon className="h-6 w-6 text-white/50" />
+            </div>
+          )}
+          {!s.micOn && (
+            <span className="absolute bottom-1.5 left-1.5 grid h-6 w-6 place-items-center rounded-full bg-red-600">
+              <MicOffIcon className="h-3.5 w-3.5" />
+            </span>
+          )}
+        </div>
+
         {s.playing && (
           <button
             type="button"
             onClick={() => session.skipPlayback()}
-            className="absolute top-3 right-3 rounded-full bg-indigo-600 px-3 py-1 text-xs font-semibold"
+            className="animate-fade-up absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-indigo-600 py-2 pr-4 pl-3 text-xs font-semibold shadow-lg shadow-indigo-900/50"
           >
-            🔊 Translating… Skip to talk
+            <span className="sound-bars">
+              <span />
+              <span />
+              <span />
+            </span>
+            Translating · Tap to talk
           </button>
         )}
       </section>
 
-      {s.notice && <p className="bg-amber-500/20 px-4 py-2 text-sm text-amber-100">{s.notice}</p>}
+      {s.notice && (
+        <p className="animate-fade-up mx-3 mt-3 rounded-2xl bg-amber-400/15 px-4 py-2.5 text-sm text-amber-100 ring-1 ring-amber-400/25">
+          {s.notice}
+        </p>
+      )}
 
-      <section className="min-h-0 flex-1 overflow-y-auto p-3">
+      <section className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-3 pb-2">
         {s.phase === 'waiting' && <ShareLink />}
         {s.phase === 'consent' && s.disclosure && (
           <div
-            className="mb-3 flex flex-col gap-3 rounded-2xl bg-white p-4 text-gray-900"
+            className="animate-fade-up mb-3 flex flex-col gap-3 rounded-3xl bg-white p-5 text-gray-900 shadow-xl"
             dir="auto"
           >
-            <p className="text-lg">{s.disclosure}</p>
+            <p className="text-xs font-semibold tracking-wider text-indigo-600 uppercase">
+              AI translation
+            </p>
+            <p className="text-lg leading-snug">{s.disclosure}</p>
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => session.answerConsent(true)}
-                className="flex-1 rounded-xl bg-indigo-600 p-3 font-semibold text-white"
+                className="flex-1 rounded-2xl bg-indigo-600 p-3 font-semibold text-white transition active:scale-[0.98]"
               >
                 OK · موافق · D'accord
               </button>
               <button
                 type="button"
                 onClick={() => session.answerConsent(false)}
-                className="flex-1 rounded-xl border border-gray-300 p-3"
+                className="flex-1 rounded-2xl bg-gray-100 p-3 text-gray-700 transition active:scale-[0.98]"
               >
                 Refuse · رفض · Refuser
               </button>
             </div>
+          </div>
+        )}
+        {s.phase === 'live' && s.captions.length === 0 && !s.partial && (
+          <div className="animate-fade-up flex flex-col items-center gap-1 py-8 text-center text-white/50">
+            <MicIcon className="h-8 w-8 text-white/30" />
+            <p className="text-sm">
+              {s.speechMode === 'azure'
+                ? 'Start talking. Captions appear here.'
+                : 'Type a sentence below to translate it.'}
+            </p>
           </div>
         )}
         <Captions
@@ -172,16 +298,21 @@ export function CallScreen({ session }: { session: CallSession }) {
           onPlayHeld={(id) => session.playHeld(id)}
         />
         {s.partial && (
-          <p className="mt-2 text-right text-sm text-white/50 italic" dir="auto">
-            {s.partial}…
-          </p>
+          <div className="animate-fade-up mt-2 ml-auto flex max-w-[85%] items-center gap-2 rounded-2xl rounded-br-md bg-indigo-600/30 px-3 py-2 text-sm text-white/70 italic">
+            <span dir="auto">{s.partial}</span>
+            <span className="typing-dots shrink-0 not-italic">
+              <span />
+              <span />
+              <span />
+            </span>
+          </div>
         )}
       </section>
 
-      <footer className="flex flex-col gap-2 border-t border-white/10 p-3">
+      <footer className="pb-safe flex flex-col gap-3 border-t border-white/5 bg-black/30 px-3 pt-3 backdrop-blur">
         {s.phase === 'live' && (
           <form
-            className="flex gap-2"
+            className="flex items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               if (typed.trim()) session.sendTyped(typed.trim());
@@ -192,38 +323,40 @@ export function CallScreen({ session }: { session: CallSession }) {
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
               dir="auto"
+              enterKeyHint="send"
               placeholder={
                 s.speechMode === 'azure' ? 'Speak, or type here' : 'Type a sentence to translate'
               }
-              className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2 text-base"
+              className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-3 text-base ring-1 ring-white/10 placeholder:text-white/40 focus:ring-2 focus:ring-indigo-400 focus:outline-none"
             />
-            <button type="submit" className="rounded-full bg-white/20 px-4">
-              Send
+            <button
+              type="submit"
+              aria-label="Send"
+              disabled={!typed.trim()}
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-indigo-600 transition active:scale-90 disabled:bg-white/10 disabled:text-white/40"
+            >
+              <SendIcon className="h-5 w-5" />
             </button>
           </form>
         )}
-        <div className="flex justify-center gap-3">
-          <button
-            type="button"
+        <div className="flex items-start justify-center gap-6">
+          <ControlButton
+            label={s.micOn ? 'Mute' : 'Unmute'}
+            off={!s.micOn}
             onClick={() => session.toggleMic()}
-            className={`rounded-full px-4 py-3 ${s.micOn ? 'bg-white/15' : 'bg-red-600'}`}
           >
-            {s.micOn ? 'Mute' : 'Unmute'}
-          </button>
-          <button
-            type="button"
+            {s.micOn ? <MicIcon /> : <MicOffIcon />}
+          </ControlButton>
+          <ControlButton
+            label={s.camOn ? 'Camera' : 'Camera on'}
+            off={!s.camOn}
             onClick={() => session.toggleCam()}
-            className={`rounded-full px-4 py-3 ${s.camOn ? 'bg-white/15' : 'bg-red-600'}`}
           >
-            {s.camOn ? 'Camera off' : 'Camera on'}
-          </button>
-          <button
-            type="button"
-            onClick={() => session.hangUp()}
-            className="rounded-full bg-red-600 px-5 py-3 font-semibold"
-          >
-            Hang up
-          </button>
+            {s.camOn ? <CamIcon /> : <CamOffIcon />}
+          </ControlButton>
+          <ControlButton label="End" ariaLabel="End call" danger onClick={() => session.hangUp()}>
+            <PhoneDownIcon className="h-7 w-7" />
+          </ControlButton>
         </div>
         <EmergencyNotice compact />
       </footer>

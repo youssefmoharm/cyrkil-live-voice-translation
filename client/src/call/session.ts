@@ -1,5 +1,8 @@
 import {
   AUTOMATIC_TRANSLATION_NOTE,
+  type FeedbackInput,
+  type FeedbackIssue,
+  type Language,
   type Participant,
   type ReviewWarning,
   type ServerMessage,
@@ -47,6 +50,16 @@ export interface CallState {
   notice: string | null;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  /** When the current live stretch started (Date.now()), for the call timer. */
+  liveSince: number | null;
+}
+
+/** What the post-call feedback screen needs to know about the call. */
+export interface CallSummary {
+  wasLive: boolean;
+  durationSec: number;
+  translations: number;
+  peerLanguage: Language | null;
 }
 
 const MAX_CAPTIONS = 60;
@@ -78,6 +91,9 @@ export class CallSession {
   private iceServers: RTCIceServer[] = [];
   private pingTimer: number | null = null;
   private seq = 0;
+  private liveMs = 0;
+  private translations = 0;
+  private lastPeerLanguage: Language | null = null;
 
   private readonly roomId: string;
   private readonly me: Participant;
@@ -102,6 +118,7 @@ export class CallSession {
       notice: null,
       localStream,
       remoteStream: null,
+      liveSince: null,
     };
     this.player = new TranslationPlayer((playing) => this.set({ playing }));
     this.player.unlock(); // the constructor runs inside the Join tap
@@ -123,6 +140,15 @@ export class CallSession {
   getState = () => this.state;
 
   private set(patch: Partial<CallState>): void {
+    // Keep the live-time total right whenever the phase changes.
+    if (patch.phase && patch.phase !== this.state.phase) {
+      if (patch.phase === 'live') patch.liveSince = Date.now();
+      else if (this.state.liveSince !== null) {
+        this.liveMs += Date.now() - this.state.liveSince;
+        patch.liveSince = null;
+      }
+    }
+    if (patch.peer) this.lastPeerLanguage = patch.peer.language;
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((fn) => fn());
   }
@@ -290,6 +316,7 @@ export class CallSession {
         else this.pendingIce.push(msg.candidate);
         return;
       case 'own-translation':
+        this.translations++;
         this.upsertCaption(msg.payload.id, {
           mine: true,
           ...this.captionFields(msg.payload),
@@ -297,6 +324,7 @@ export class CallSession {
         });
         return;
       case 'peer-translation':
+        this.translations++;
         this.onPeerTranslation(msg.payload, msg.audio);
         return;
       case 'please-repeat':
@@ -486,6 +514,37 @@ export class CallSession {
     this.signaling.close();
     this.state.localStream?.getTracks().forEach((t) => t.stop());
     this.set({ phase, endedReason: reason, localStream: null, remoteStream: null });
+  }
+
+  /** Call facts for the feedback screen (no call content). */
+  get summary(): CallSummary {
+    const live = this.liveMs + (this.state.liveSince ? Date.now() - this.state.liveSince : 0);
+    return {
+      wasLive: live > 0 || this.translations > 0,
+      durationSec: Math.round(live / 1000),
+      translations: this.translations,
+      peerLanguage: this.lastPeerLanguage,
+    };
+  }
+
+  async sendFeedback(rating: number, issues: FeedbackIssue[], comment: string): Promise<void> {
+    const s = this.summary;
+    const body: FeedbackInput = {
+      roomId: this.roomId,
+      rating,
+      issues,
+      comment,
+      language: this.me.language,
+      peerLanguage: s.peerLanguage,
+      durationSec: s.durationSec,
+      translations: s.translations,
+    };
+    const res = await fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`Feedback failed: ${res.status}`);
   }
 
   /** Note shown on sensitive captions, in this person's own language. */

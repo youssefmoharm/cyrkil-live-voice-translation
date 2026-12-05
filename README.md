@@ -527,6 +527,7 @@ Open http://localhost:5173 in two browser windows: start a call in one, open the
 | `SPEECH_SILENCE_MS` | Pause that ends a sentence (default 700; lower is faster, higher cuts fewer sentences) |
 | `GEMINI_THINKING` | Gemini thinking level (default `minimal`) |
 | `MOCK_AI=1` | Force mock mode even with keys |
+| `FEEDBACK_FILE` | Optional file where post-call feedback is appended (JSON Lines) |
 
 **Production / phones:** browsers only allow the camera and microphone over HTTPS, so phones need an `https://` link.
 
@@ -547,6 +548,8 @@ Deploy that to any Node host with HTTPS (or run it locally behind a tunnel such 
 
 **Latency report:** `GET /api/metrics` returns, per direction, the number of samples, mean, median and P90 of end-to-end latency, plus per-stage timings. It holds timings only, never call content. The two phones' clocks are aligned to the server's with a ping exchange, so "end of speech on phone A" and "audio starts on phone B" can be compared.
 
+**Call feedback:** when someone hangs up after a live call, the app asks for a 1 to 5 star rating, optional issue tags (wrong translation, too slow, audio, video, not heard, connection) and an optional comment. `GET /api/feedback` returns the average rating, the rating and issue counts, and each response with the call's duration and number of translated sentences. No call content is stored.
+
 ---
 
 ## 16. Project Status
@@ -563,6 +566,7 @@ Deploy that to any Node host with HTTPS (or run it locally behind a tunnel such 
 | AI disclosure and consent | Implemented |
 | "Not for emergency calls" notice | Shown in the lobby and during the call |
 | Latency logging (`/api/metrics`) | Implemented; no real measurements yet |
+| Post-call feedback (`/api/feedback`) | Implemented |
 | Test-sentence results, latency table, demo video | Not started |
 | Vision document | In progress |
 
