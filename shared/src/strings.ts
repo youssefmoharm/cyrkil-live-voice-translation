@@ -25,3 +25,10 @@ export const AUTOMATIC_TRANSLATION_NOTE: Record<Language, string> = {
 
 export const NOT_FOR_EMERGENCIES =
   'CYRKIL is a test prototype. Do not use it for emergency calls. It does not replace a professional interpreter for medical, legal, financial or administrative matters.';
+
+/** Spoken before a held translation in audio-only mode (the listener cannot see the warning). */
+export const HELD_SPOKEN_WARNING: Record<Language, string> = {
+  'ar-EG': 'خلي بالك، الترجمة الجاية ممكن يكون فيها غلط في رقم أو اسم.',
+  'en-US': 'Careful: the next translation may have a wrong number or name.',
+  'fr-FR': 'Attention : la traduction suivante peut contenir un nombre ou un nom erroné.',
+};

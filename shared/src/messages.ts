@@ -17,12 +17,22 @@ export const GlossaryEntrySchema = z.object({
 export type GlossaryEntry = z.infer<typeof GlossaryEntrySchema>;
 export const MAX_GLOSSARY_ENTRIES = 30;
 
+/**
+ * How this person takes in the call. text-only (hearing loss): captions, no
+ * synthesized voice. audio-only (low vision): everything is spoken, including
+ * translations the reviewer would otherwise hold behind a "Play anyway" button.
+ */
+export const AccessModeSchema = z.enum(['standard', 'text-only', 'audio-only']);
+export type AccessMode = z.infer<typeof AccessModeSchema>;
+
 export const ParticipantSchema = z.object({
   language: LanguageSchema,
   gender: GenderSchema,
   formality: FormalitySchema,
   /** Optional personal glossary; kept on the phone, sent only for this call. */
   glossary: z.array(GlossaryEntrySchema).max(MAX_GLOSSARY_ENTRIES).optional(),
+  /** Optional accessibility mode; absent means standard. */
+  access: AccessModeSchema.optional(),
 });
 export type Participant = z.infer<typeof ParticipantSchema>;
 

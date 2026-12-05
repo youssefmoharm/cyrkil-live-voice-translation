@@ -285,17 +285,20 @@ test('streams approved translation audio to the listener chunk by chunk', async 
   ]);
 });
 
-test('passes glossary entries found in the sentence to the translator', async () => {
-  const seen: unknown[] = [];
-  const recording: Translator = {
-    async translate(req) {
-      seen.push(req.glossary);
-      return { translation: 'I work at Nile Co.', names: [], sensitive: false };
-    },
-  };
+/** Two consented people in a fresh room, with optional extra participant fields. */
+async function startCustomRoom(opts: {
+  translator?: Translator;
+  synthesizer?: SpeechSynthesizer;
+  a?: Record<string, unknown>;
+  b?: Record<string, unknown>;
+}) {
   const app = await buildApp(
     {},
-    { config, translator: recording, synthesizer: new MockSynthesizer() },
+    {
+      config,
+      translator: opts.translator,
+      synthesizer: opts.synthesizer ?? new MockSynthesizer(),
+    },
   );
   await app.listen({ port: 0, host: '127.0.0.1' });
   const addr = app.server.address();
@@ -308,38 +311,114 @@ test('passes glossary entries found in the sentence to the translator', async ()
     await app.close();
   };
   await Promise.all([a.open(), b.open()]);
-  const glossary = [
-    { term: 'شركة النيل', translation: 'Nile Co.' },
-    { term: 'Unused', translation: '' },
-  ];
   a.send({
     type: 'join',
-    roomId: 'gloss1',
+    roomId: 'custom1',
     clientId: 'client-a-123',
-    participant: { language: 'ar-EG', gender: 'male', formality: 'vous', glossary },
+    participant: { language: 'ar-EG', gender: 'male', formality: 'vous', ...opts.a },
   });
   await a.next('joined');
   b.send({
     type: 'join',
-    roomId: 'gloss1',
+    roomId: 'custom1',
     clientId: 'client-b-123',
-    participant: { language: 'en-US', gender: 'female', formality: 'vous' },
+    participant: { language: 'en-US', gender: 'female', formality: 'vous', ...opts.b },
   });
   await b.next('joined');
+  await a.next('disclosure');
+  await b.next('disclosure');
   a.send({ type: 'consent', accepted: true });
   b.send({ type: 'consent', accepted: true });
   await a.next('peer-consent');
   await b.next('peer-consent');
+  return { app, a, b, port };
+}
+
+const say = (c: Client, id: string, text: string) => {
   const t = Date.now();
-  a.send({
-    type: 'utterance',
-    id: 'g1',
-    text: 'أنا شغال في شركة النيل',
-    confidence: 0.9,
-    speechEndedAt: t,
-    recognizedAt: t,
-  });
+  c.send({ type: 'utterance', id, text, confidence: 0.9, speechEndedAt: t, recognizedAt: t });
+};
+
+test('passes glossary entries found in the sentence to the translator', async () => {
+  const seen: unknown[] = [];
+  const recording: Translator = {
+    async translate(req) {
+      seen.push(req.glossary);
+      return { translation: 'I work at Nile Co.', names: [], sensitive: false };
+    },
+  };
+  const glossary = [
+    { term: 'شركة النيل', translation: 'Nile Co.' },
+    { term: 'Unused', translation: '' },
+  ];
+  const { a, b } = await startCustomRoom({ translator: recording, a: { glossary } });
+  say(a, 'g1', 'أنا شغال في شركة النيل');
   const got = await b.next('peer-translation');
   expect(got.payload.warnings).toEqual([]);
   expect(seen).toEqual([[{ term: 'شركة النيل', translation: 'Nile Co.' }]]);
+});
+
+/** Records what was synthesized; returns 'mp3' bytes so audio is non-null. */
+function recordingSynth() {
+  const texts: string[] = [];
+  const synth: SpeechSynthesizer = {
+    async synthesize(text) {
+      texts.push(text);
+      return Buffer.from('mp3');
+    },
+  };
+  return { synth, texts };
+}
+
+test('text-only listener gets captions with no synthesized voice', async () => {
+  const { synth, texts } = recordingSynth();
+  const { a, b } = await startCustomRoom({ synthesizer: synth, b: { access: 'text-only' } });
+  const before = texts.length; // the speaker's spoken disclosure
+  say(a, 't1', 'أهلا');
+  const got = await b.next('peer-translation');
+  expect(got.audio).toBeNull();
+  expect(got.payload.translation).toContain('أهلا');
+  expect(texts.length).toBe(before);
+});
+
+test('text-only person gets the AI disclosure as text only', async () => {
+  const { synth, texts } = recordingSynth();
+  await startCustomRoom({ synthesizer: synth, a: { access: 'text-only' } });
+  // Only the other (standard) person's disclosure was spoken.
+  expect(texts).toHaveLength(1);
+  expect(texts[0]).toContain('translated by AI');
+});
+
+test('audio-only listener hears a held translation with a spoken warning', async () => {
+  const { synth, texts } = recordingSynth();
+  const wrong: Translator = {
+    async translate() {
+      return { translation: 'The price is 215 euros.', names: [], sensitive: false };
+    },
+  };
+  const { a, b } = await startCustomRoom({
+    translator: wrong,
+    synthesizer: synth,
+    b: { access: 'audio-only' },
+  });
+  say(a, 'h1', 'السعر ميتين وخمسين يورو');
+  const got = await b.next('peer-translation');
+  expect(got.payload.warnings[0]?.kind).toBe('number-mismatch');
+  expect(got.audio).not.toBeNull();
+  expect(texts.at(-1)).toBe(
+    'Careful: the next translation may have a wrong number or name. The price is 215 euros.',
+  );
+});
+
+test('standard listener: a held translation is synthesized without the spoken warning', async () => {
+  const { synth, texts } = recordingSynth();
+  const wrong: Translator = {
+    async translate() {
+      return { translation: 'The price is 215 euros.', names: [], sensitive: false };
+    },
+  };
+  const { a, b } = await startCustomRoom({ translator: wrong, synthesizer: synth });
+  say(a, 'h2', 'السعر ميتين وخمسين يورو');
+  await b.next('peer-translation');
+  expect(texts.at(-1)).toBe('The price is 215 euros.');
 });

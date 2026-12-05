@@ -1,4 +1,5 @@
 import {
+  type AccessMode,
   LANGUAGE_LABELS,
   LANGUAGE_NATIVE_LABELS,
   LanguageSchema,
@@ -98,6 +99,7 @@ export function Lobby(props: {
   const [language, setLanguage] = useState<Language>(initial.language ?? 'ar-EG');
   const [gender, setGender] = useState<Gender>(initial.gender ?? 'male');
   const [formality, setFormality] = useState<Formality>(initial.formality ?? 'vous');
+  const [access, setAccess] = useState<AccessMode>(initial.access ?? 'standard');
   const [glossary, setGlossary] = useState<GlossaryEntry[]>(loadGlossary);
   const [busy, setBusy] = useState(false);
 
@@ -108,6 +110,7 @@ export function Lobby(props: {
 
   async function submit() {
     const p: Participant = { language, gender, formality };
+    if (access !== 'standard') p.access = access;
     localStorage.setItem('cyrkil-settings', JSON.stringify(p));
     if (glossary.length) p.glossary = glossary;
     setBusy(true);
@@ -225,6 +228,26 @@ export function Lobby(props: {
               <span className="text-white/40 transition group-open:rotate-180">▾</span>
             </summary>
             <div className="flex flex-col gap-5 px-3.5 pb-4">
+              <fieldset className="min-w-0">
+                <SectionLabel>Accessibility</SectionLabel>
+                <Segmented
+                  value={access}
+                  onChange={setAccess}
+                  options={[
+                    { value: 'standard', label: 'Standard' },
+                    { value: 'text-only', label: 'Text only' },
+                    { value: 'audio-only', label: 'Audio only' },
+                  ]}
+                />
+                <p className="mt-1.5 text-xs text-white/40">
+                  {access === 'text-only'
+                    ? 'For hearing loss: large captions and a vibration for each new one, no translated voice.'
+                    : access === 'audio-only'
+                      ? 'For low vision: no video, large buttons, and every translation is spoken, with a spoken warning when one needs checking.'
+                      : 'Captions and translated voice (the normal call).'}
+                </p>
+              </fieldset>
+
               <fieldset className="min-w-0">
                 <SectionLabel>
                   My glossary{glossary.length ? ` · ${glossary.length}` : ''}

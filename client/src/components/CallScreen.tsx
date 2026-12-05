@@ -177,10 +177,19 @@ export function CallScreen({ session }: { session: CallSession }) {
 
   const status = statusOf(s);
   const hasRemoteVideo = !!s.remoteStream && s.rtc === 'connected';
+  const access = session.access;
 
   return (
     <main className="flex h-dvh flex-col bg-[#05060f] text-white">
-      <section className="relative h-[40dvh] shrink-0 overflow-hidden rounded-b-3xl [clip-path:inset(0_round_0_0_1.5rem_1.5rem)] bg-gradient-to-b from-indigo-950 to-[#0b0d1f] shadow-2xl shadow-black/60">
+      {access === 'audio-only' && (
+        // Screen readers announce call status changes (low-vision mode).
+        <p className="sr-only" aria-live="polite">
+          {status.text}
+        </p>
+      )}
+      <section
+        className={`relative ${access === 'audio-only' ? 'h-[16dvh]' : 'h-[40dvh]'} shrink-0 overflow-hidden rounded-b-3xl [clip-path:inset(0_round_0_0_1.5rem_1.5rem)] bg-gradient-to-b from-indigo-950 to-[#0b0d1f] shadow-2xl shadow-black/60`}
+      >
         <Video stream={s.remoteStream} className="h-full w-full" onElement={setRemoteEl} />
 
         {!hasRemoteVideo && (
@@ -216,8 +225,11 @@ export function CallScreen({ session }: { session: CallSession }) {
           )}
         </div>
 
-        {/* Self view */}
-        <div className="absolute right-3 bottom-3 h-32 w-24 overflow-hidden rounded-2xl bg-gray-800 shadow-xl ring-2 ring-white/20">
+        {/* Self view (hidden in audio-only mode, where the video area is small) */}
+        <div
+          hidden={access === 'audio-only'}
+          className="absolute right-3 bottom-3 h-32 w-24 overflow-hidden rounded-2xl bg-gray-800 shadow-xl ring-2 ring-white/20"
+        >
           <Video stream={s.localStream} muted mirror className="h-full w-full" />
           {!s.camOn && (
             <div className="absolute inset-0 grid place-items-center bg-gray-800">
@@ -293,6 +305,7 @@ export function CallScreen({ session }: { session: CallSession }) {
           </div>
         )}
         <Captions
+          large={access === 'text-only'}
           captions={s.captions}
           sensitiveNote={session.sensitiveNote}
           onPlayHeld={(id) => session.playHeld(id)}
@@ -309,7 +322,9 @@ export function CallScreen({ session }: { session: CallSession }) {
         )}
       </section>
 
-      <footer className="pb-safe flex flex-col gap-3 border-t border-white/5 bg-black/30 px-3 pt-3 backdrop-blur">
+      <footer
+        className={`${access === 'audio-only' ? '[&_button>span]:h-20 [&_button>span]:w-20' : ''} pb-safe flex flex-col gap-3 border-t border-white/5 bg-black/30 px-3 pt-3 backdrop-blur`}
+      >
         {s.phase === 'live' && (
           <form
             className="flex items-center gap-2"
