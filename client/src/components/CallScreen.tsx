@@ -13,6 +13,7 @@ import {
   ShareIcon,
   UserIcon,
 } from './icons.tsx';
+import { KeyFacts } from './KeyFacts.tsx';
 import { EmergencyNotice } from './Lobby.tsx';
 
 function Video(props: {
@@ -319,6 +320,7 @@ export function CallScreen({ session }: { session: CallSession }) {
             {quickReplies.length ? 'you are the agent' : 'you are the customer'}
           </p>
         )}
+        <KeyFacts facts={s.facts} />
         {s.phase === 'waiting' && <ShareLink />}
         {s.phase === 'consent' && s.disclosure && (
           <div

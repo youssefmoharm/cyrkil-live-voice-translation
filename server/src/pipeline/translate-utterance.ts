@@ -10,6 +10,7 @@ import {
 } from '@cyrkil/shared';
 import type { SpeechSynthesizer, Translator } from '../providers/types.ts';
 import type { LatencyLog, LatencySample } from './metrics.ts';
+import { keyFacts } from './facts.ts';
 import { glossaryFor } from './glossary.ts';
 import { review } from './reviewer.ts';
 import { detectTone, punctuateForTone } from './tone.ts';
@@ -215,6 +216,9 @@ export class TranslationPipeline {
       warnings: outcome.warnings,
       ...(tone ? { tone } : {}),
     };
+    // Only reviewer-approved sentences: a pinned fact must be a checked one.
+    const facts = outcome.approved ? keyFacts(msg.text, result) : [];
+    if (facts.length) payload.facts = facts;
 
     const sample: LatencySample = {
       direction,

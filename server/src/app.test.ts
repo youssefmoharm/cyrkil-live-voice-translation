@@ -567,3 +567,22 @@ test('a standard call sends no customer-service role', async () => {
   await b.next('peer-translation');
   expect(roles).toEqual([undefined]);
 });
+
+test('approved translations carry key facts; held ones do not', async () => {
+  const fixed: Translator = {
+    async translate(req) {
+      return {
+        translation: req.text.includes('ميتين') ? 'It costs 250 euros.' : 'It costs 215 euros.',
+        names: [],
+        sensitive: false,
+      };
+    },
+  };
+  const { a, b } = await startCustomRoom({ translator: fixed });
+  say(a, 'f1', 'بميتين وخمسين يورو');
+  expect((await b.next('peer-translation')).payload.facts).toEqual([
+    { kind: 'number', original: null, translated: '250 euros' },
+  ]);
+  say(a, 'f2', 'بمية وخمسة وعشرين يورو');
+  expect((await b.next('peer-translation')).payload.facts).toBeUndefined();
+});
