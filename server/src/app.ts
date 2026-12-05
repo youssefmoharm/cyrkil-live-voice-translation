@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
-import { ClientMessageSchema, type ServerMessage } from '@cyrkil/shared';
+import { ClientMessageSchema, FeedbackSchema, type ServerMessage } from '@cyrkil/shared';
 import { fastify, type FastifyServerOptions } from 'fastify';
 import type { Config } from './config.ts';
 import { loadConfig } from './config.ts';
@@ -11,6 +11,7 @@ import { GeminiTranslator } from './providers/gemini.ts';
 import { FALLBACK_ICE_SERVERS, fetchMeteredIceServers } from './providers/ice.ts';
 import { MockSynthesizer, MockTranslator } from './providers/mock.ts';
 import type { SpeechSynthesizer, Translator } from './providers/types.ts';
+import { FeedbackLog } from './pipeline/feedback.ts';
 import { LatencyLog } from './pipeline/metrics.ts';
 import { MAX_MEMBERS, RoomRegistry, type Member, type Room } from './pipeline/room.ts';
 import { TranslationPipeline } from './pipeline/translate-utterance.ts';
@@ -43,6 +44,7 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
     app.log.warn('MOCK AI mode: translation and speech are fake (no API keys set).');
 
   const latency = new LatencyLog();
+  const feedback = new FeedbackLog(config.feedbackFile);
   const rooms = new RoomRegistry();
   const pipeline = new TranslationPipeline({
     translator,
@@ -90,6 +92,24 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
 
   // Latency report (timings only, no call content).
   app.get('/api/metrics', async () => ({ directions: latency.report(), samples: latency.all() }));
+
+  // Post-call feedback: a rating, issue tags and an optional comment.
+  app.post('/api/feedback', async (req, reply) => {
+    const parsed = FeedbackSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid feedback.' });
+    try {
+      await feedback.add(parsed.data);
+    } catch (err) {
+      app.log.error({ error: String(err) }, 'could not save feedback to file');
+    }
+    app.log.info(
+      { rating: parsed.data.rating, issues: parsed.data.issues },
+      'call feedback received',
+    );
+    return reply.code(201).send({ ok: true });
+  });
+
+  app.get('/api/feedback', async () => ({ summary: feedback.report(), responses: feedback.all() }));
 
   app.get('/ws', { websocket: true }, (socket) => {
     let room: Room | null = null;

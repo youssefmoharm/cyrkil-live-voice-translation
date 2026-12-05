@@ -1,4 +1,5 @@
 import {
+  LANGUAGE_LABELS,
   LANGUAGE_NATIVE_LABELS,
   LanguageSchema,
   NOT_FOR_EMERGENCIES,
@@ -8,6 +9,7 @@ import {
   type Participant,
 } from '@cyrkil/shared';
 import { useState } from 'react';
+import { CheckIcon, GlobeIcon } from './icons.tsx';
 
 const saved = (): Partial<Participant> => {
   try {
@@ -17,19 +19,71 @@ const saved = (): Partial<Participant> => {
   }
 };
 
+const FLAGS: Record<Language, string> = { 'ar-EG': '🇪🇬', 'en-US': '🇺🇸', 'fr-FR': '🇫🇷' };
+
 export function EmergencyNotice({ compact = false }: { compact?: boolean }) {
   return (
     <p
       role="note"
       className={
         compact
-          ? 'text-center text-[11px] leading-snug text-amber-200/80'
-          : 'rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900'
+          ? 'text-center text-[10px] leading-snug text-amber-200/60'
+          : 'flex gap-2 rounded-2xl border border-amber-400/25 bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-100/90'
       }
     >
-      <strong>Not for emergency calls.</strong>{' '}
-      {NOT_FOR_EMERGENCIES.replace('Do not use it for emergency calls. ', '')}
+      {!compact && <span aria-hidden="true">⚠️</span>}
+      <span>
+        <strong className="text-amber-200">Not for emergency calls.</strong>{' '}
+        {NOT_FOR_EMERGENCIES.replace('Do not use it for emergency calls. ', '')}
+      </span>
     </p>
+  );
+}
+
+export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
+  const box = size === 'lg' ? 'h-16 w-16 text-3xl' : 'h-10 w-10 text-lg';
+  return (
+    <div
+      className={`grid ${box} place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-sky-400 font-bold text-white shadow-lg shadow-indigo-900/50`}
+      aria-hidden="true"
+    >
+      C
+    </div>
+  );
+}
+
+function Segmented<T extends string>(props: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="flex rounded-2xl bg-white/5 p-1 ring-1 ring-white/10">
+      {props.options.map((o) => {
+        const active = o.value === props.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => props.onChange(o.value)}
+            className={`flex-1 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+              active ? 'bg-white text-gray-900 shadow' : 'text-white/70 active:bg-white/10'
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <legend className="mb-2 text-xs font-semibold tracking-wider text-white/50 uppercase">
+      {children}
+    </legend>
   );
 }
 
@@ -52,92 +106,141 @@ export function Lobby(props: {
     setBusy(false);
   }
 
-  const option = (active: boolean) =>
-    `flex-1 rounded-xl border p-3 text-center text-base ${active ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-gray-300 bg-white text-gray-800'}`;
-
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
-      <header className="pt-4">
-        <h1 className="text-2xl font-semibold">CYRKIL Live Translation</h1>
-        <p className="mt-1 text-gray-600">
-          {props.invited
-            ? "You've been invited to a translated video call."
-            : 'Start a video call where each person speaks their own language.'}
-        </p>
-      </header>
+    <main className="bg-app min-h-dvh text-white">
+      <div className="pt-safe mx-auto flex min-h-dvh max-w-md flex-col px-5">
+        <header className="flex items-center gap-3 pt-4">
+          <Logo />
+          <div>
+            <p className="text-lg leading-tight font-semibold tracking-tight">CYRKIL</p>
+            <p className="text-xs text-white/50">Live voice translation</p>
+          </div>
+        </header>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium text-gray-700">I speak</legend>
-        {LanguageSchema.options.map((code) => (
-          <button
-            key={code}
-            type="button"
-            className={option(language === code)}
-            onClick={() => setLanguage(code)}
-          >
-            {LANGUAGE_NATIVE_LABELS[code]}
-          </button>
-        ))}
-      </fieldset>
+        <section className="animate-fade-up mt-8">
+          {props.invited && (
+            <span className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-medium text-emerald-300 ring-1 ring-emerald-400/30">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              You've been invited to a call
+            </span>
+          )}
+          <h1 className="text-3xl leading-tight font-semibold tracking-tight">
+            {props.invited ? 'Join the call in your own language' : 'Talk face to face,'}
+            {!props.invited && (
+              <span className="block bg-gradient-to-r from-indigo-300 to-sky-300 bg-clip-text text-transparent">
+                each in your own language.
+              </span>
+            )}
+          </h1>
+          <p className="mt-2 text-sm text-white/60">
+            A video call where everything you say is translated and spoken to the other person.
+          </p>
+        </section>
 
-      <fieldset>
-        <legend className="mb-2 text-sm font-medium text-gray-700">
-          I am (so Arabic addressed to me uses the right grammar)
-        </legend>
-        <div className="flex gap-2">
+        <div className="mt-8 flex flex-col gap-6 pb-40">
+          <fieldset>
+            <SectionLabel>I speak</SectionLabel>
+            <div className="flex flex-col gap-2" role="radiogroup">
+              {LanguageSchema.options.map((code) => {
+                const active = language === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setLanguage(code)}
+                    className={`flex items-center gap-3 rounded-2xl p-3.5 text-left ring-1 transition ${
+                      active
+                        ? 'bg-indigo-500/20 ring-2 ring-indigo-400'
+                        : 'bg-white/5 ring-white/10 active:bg-white/10'
+                    }`}
+                  >
+                    <span className="text-2xl" aria-hidden="true">
+                      {FLAGS[code]}
+                    </span>
+                    <span className="flex-1">
+                      <span className="block text-base font-medium" dir="auto">
+                        {LANGUAGE_NATIVE_LABELS[code]}
+                      </span>
+                      <span className="block text-xs text-white/50">{LANGUAGE_LABELS[code]}</span>
+                    </span>
+                    <span
+                      className={`grid h-6 w-6 place-items-center rounded-full transition ${
+                        active ? 'bg-indigo-500 text-white' : 'ring-1 ring-white/25'
+                      }`}
+                    >
+                      {active && <CheckIcon className="h-4 w-4" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <SectionLabel>I am</SectionLabel>
+            <Segmented
+              value={gender}
+              onChange={setGender}
+              options={[
+                { value: 'male', label: 'Male · راجل' },
+                { value: 'female', label: 'Female · ست' },
+              ]}
+            />
+            <p className="mt-1.5 text-xs text-white/40">
+              So Arabic addressed to you uses the right grammar.
+            </p>
+          </fieldset>
+
+          {language === 'fr-FR' && (
+            <fieldset className="animate-fade-up">
+              <SectionLabel>On s'adresse à moi en…</SectionLabel>
+              <Segmented
+                value={formality}
+                onChange={setFormality}
+                options={[
+                  { value: 'vous', label: 'vous' },
+                  { value: 'tu', label: 'tu' },
+                ]}
+              />
+            </fieldset>
+          )}
+
+          <EmergencyNotice />
+        </div>
+      </div>
+
+      <div className="pb-safe fixed inset-x-0 bottom-0 bg-gradient-to-t from-[#05060f] via-[#05060f]/95 to-transparent px-5 pt-8">
+        <div className="mx-auto flex max-w-md flex-col gap-2">
+          {props.error && (
+            <p
+              role="alert"
+              className="rounded-xl bg-red-500/15 p-3 text-sm text-red-200 ring-1 ring-red-400/30"
+            >
+              {props.error}
+            </p>
+          )}
           <button
             type="button"
-            className={option(gender === 'male')}
-            onClick={() => setGender('male')}
+            disabled={busy}
+            onClick={submit}
+            className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-500 p-4 text-lg font-semibold shadow-lg shadow-indigo-900/40 transition active:scale-[0.98] disabled:opacity-60"
           >
-            Male · راجل
-          </button>
-          <button
-            type="button"
-            className={option(gender === 'female')}
-            onClick={() => setGender('female')}
-          >
-            Female · ست
+            {busy ? (
+              <>
+                <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                Starting…
+              </>
+            ) : (
+              <>
+                <GlobeIcon className="h-5 w-5" />
+                {props.invited ? 'Join the call' : 'Start a call'}
+              </>
+            )}
           </button>
         </div>
-      </fieldset>
-
-      {language === 'fr-FR' && (
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium text-gray-700">On s'adresse à moi en…</legend>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className={option(formality === 'vous')}
-              onClick={() => setFormality('vous')}
-            >
-              vous
-            </button>
-            <button
-              type="button"
-              className={option(formality === 'tu')}
-              onClick={() => setFormality('tu')}
-            >
-              tu
-            </button>
-          </div>
-        </fieldset>
-      )}
-
-      <EmergencyNotice />
-
-      {props.error && (
-        <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{props.error}</p>
-      )}
-
-      <button
-        type="button"
-        disabled={busy}
-        onClick={submit}
-        className="rounded-xl bg-indigo-600 p-4 text-lg font-semibold text-white disabled:opacity-60"
-      >
-        {busy ? 'Starting…' : props.invited ? 'Join the call' : 'Start a call'}
-      </button>
+      </div>
     </main>
   );
 }
