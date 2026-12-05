@@ -284,3 +284,62 @@ test('streams approved translation audio to the listener chunk by chunk', async 
     ['s1', '', true],
   ]);
 });
+
+test('passes glossary entries found in the sentence to the translator', async () => {
+  const seen: unknown[] = [];
+  const recording: Translator = {
+    async translate(req) {
+      seen.push(req.glossary);
+      return { translation: 'I work at Nile Co.', names: [], sensitive: false };
+    },
+  };
+  const app = await buildApp(
+    {},
+    { config, translator: recording, synthesizer: new MockSynthesizer() },
+  );
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const addr = app.server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const a = new Client(`ws://127.0.0.1:${port}/ws`);
+  const b = new Client(`ws://127.0.0.1:${port}/ws`);
+  close = async () => {
+    a.ws.close();
+    b.ws.close();
+    await app.close();
+  };
+  await Promise.all([a.open(), b.open()]);
+  const glossary = [
+    { term: 'شركة النيل', translation: 'Nile Co.' },
+    { term: 'Unused', translation: '' },
+  ];
+  a.send({
+    type: 'join',
+    roomId: 'gloss1',
+    clientId: 'client-a-123',
+    participant: { language: 'ar-EG', gender: 'male', formality: 'vous', glossary },
+  });
+  await a.next('joined');
+  b.send({
+    type: 'join',
+    roomId: 'gloss1',
+    clientId: 'client-b-123',
+    participant: { language: 'en-US', gender: 'female', formality: 'vous' },
+  });
+  await b.next('joined');
+  a.send({ type: 'consent', accepted: true });
+  b.send({ type: 'consent', accepted: true });
+  await a.next('peer-consent');
+  await b.next('peer-consent');
+  const t = Date.now();
+  a.send({
+    type: 'utterance',
+    id: 'g1',
+    text: 'أنا شغال في شركة النيل',
+    confidence: 0.9,
+    speechEndedAt: t,
+    recognizedAt: t,
+  });
+  const got = await b.next('peer-translation');
+  expect(got.payload.warnings).toEqual([]);
+  expect(seen).toEqual([[{ term: 'شركة النيل', translation: 'Nile Co.' }]]);
+});

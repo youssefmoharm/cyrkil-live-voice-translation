@@ -7,6 +7,7 @@ import {
 } from '@cyrkil/shared';
 import type { SpeechSynthesizer, Translator } from '../providers/types.ts';
 import type { LatencyLog, LatencySample } from './metrics.ts';
+import { glossaryFor } from './glossary.ts';
 import { review } from './reviewer.ts';
 import type { Member, Room } from './room.ts';
 
@@ -103,6 +104,11 @@ export class TranslationPipeline {
     }
 
     // 2. Translation.
+    const glossary = glossaryFor(
+      msg.text,
+      speaker.participant.glossary,
+      listener.participant.glossary,
+    );
     const t0 = this.now();
     let result;
     try {
@@ -123,6 +129,7 @@ export class TranslationPipeline {
             original: t.original,
             translation: t.translation,
           })),
+          ...(glossary.length ? { glossary } : {}),
         },
         AbortSignal.timeout(TRANSLATE_TIMEOUT_MS),
       );
@@ -143,7 +150,13 @@ export class TranslationPipeline {
     });
 
     // 3. Internal reviewer.
-    const outcome = review({ original: msg.text, confidence: msg.confidence, result });
+    const outcome = review({
+      original: msg.text,
+      confidence: msg.confidence,
+      result,
+      glossary,
+      target,
+    });
     const t2 = this.now();
 
     // 4. Speech. Approved translations are streamed: the listener's phone
