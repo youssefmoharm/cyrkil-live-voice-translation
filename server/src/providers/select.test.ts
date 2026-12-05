@@ -27,7 +27,12 @@ test('Groq first when both keys are set, Gemini first on request', () => {
   expect(createTranslator(loadConfig({ ...env, TRANSLATION_PROVIDER: 'gemini' }))?.label).toMatch(
     /^gemini:/,
   );
-  expect(createTranslator(loadConfig({ GROQ_API_KEY: 'g' }))?.label).toMatch(/^groq:[^ ]+$/);
+  expect(createTranslator(loadConfig({ GROQ_API_KEY: 'g' }))?.label).toBe(
+    'groq:openai/gpt-oss-120b → fallback groq:llama-3.3-70b-versatile',
+  );
+  expect(
+    createTranslator(loadConfig({ GROQ_API_KEY: 'g', GROQ_FALLBACK_MODEL: 'none' }))?.label,
+  ).toMatch(/^groq:[^ ]+$/);
   expect(createTranslator(loadConfig({}))).toBeNull();
 });
 

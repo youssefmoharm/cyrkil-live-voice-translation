@@ -9,6 +9,8 @@ export interface Config {
   translationProvider: 'groq' | 'gemini';
   groqApiKey: string | null;
   groqModel: string;
+  /** Second Groq model, tried at once when the first is rate limited (separate limits). */
+  groqFallbackModel: string | null;
   geminiApiKey: string | null;
   geminiModel: string;
   /** Gemini thinking level ("minimal" is fastest); empty = model default. */
@@ -59,6 +61,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     translationProvider: env.TRANSLATION_PROVIDER === 'gemini' ? 'gemini' : 'groq',
     groqApiKey,
     groqModel: blank(env.GROQ_MODEL) ?? 'openai/gpt-oss-120b',
+    groqFallbackModel:
+      env.GROQ_FALLBACK_MODEL === 'none'
+        ? null
+        : (blank(env.GROQ_FALLBACK_MODEL) ?? 'llama-3.3-70b-versatile'),
     geminiApiKey,
     // Flash (not Flash-Lite) for better Egyptian Arabic, with minimal thinking to keep it fast.
     geminiModel: blank(env.GEMINI_MODEL) ?? 'gemini-3.6-flash',
