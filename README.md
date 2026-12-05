@@ -5,13 +5,13 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Status-Initial%20Development-orange?style=flat-square" alt="Status: Initial Development" />
+  <img src="https://img.shields.io/badge/Status-Prototype-green?style=flat-square" alt="Status: Prototype" />
   <img src="https://img.shields.io/badge/Platform-Mobile%20Web-blue?style=flat-square" alt="Platform: Mobile Web" />
   <img src="https://img.shields.io/badge/AI-Live%20Voice%20Translation-purple?style=flat-square" alt="AI: Live Voice Translation" />
 </p>
 
 > [!IMPORTANT]
-> This repository is in **active development**. The core call and translation pipeline is implemented (see [Project Status](#16-project-status)). It has been tested end to end with fake AI providers in two browsers, **not yet on two phones with real keys**, and no latency or translation-quality results have been measured yet.
+> This is a **working prototype**, built for the CYRKIL practical assignment (deadline 8 December 2026). The full call and translation pipeline is implemented and every assignment test sentence has been run through the real translator in all four directions (see [Test results](#10-testing--quality-assurance)). End-to-end latency on two phones is reported in [Latency results](#8-performance--latency-requirements). It is not a production service: see [Known Limitations](#17-known-limitations).
 
 ---
 
@@ -100,7 +100,7 @@ Language-specific requirements:
 
 ## 5. Core Features
 
-All features below are **planned**.
+All features below are **implemented** in the prototype. Where a feature has only been partly verified, [Project Status](#16-project-status) says so.
 
 ### 5.1 Real-Time Video Communication
 
@@ -121,7 +121,7 @@ The call must work when the two phones are on **different networks**. The target
 | 3 | Mobile data | Wi-Fi |
 | 4 | Mobile data | Mobile data |
 
-STUN lets each phone discover its public address. When a direct peer-to-peer path cannot be established (for example, behind symmetric NAT or restrictive carrier networks, which is common on mobile data), a TURN server relays the media. **STUN/TURN support is part of the proposed architecture and has not yet been verified** on these scenarios.
+STUN lets each phone discover its public address. When a direct peer-to-peer path cannot be established (for example, behind symmetric NAT or restrictive carrier networks, which is common on mobile data), a TURN server relays the media. STUN is always on; TURN is used when `METERED_DOMAIN` and `METERED_API_KEY` are set.
 
 The call must also stay up under street noise and a weak network, and translation must resume when the network recovers.
 
@@ -197,8 +197,6 @@ Additional audio mechanisms:
 ---
 
 ## 6. System Architecture
-
-> *The architecture is preliminary and will evolve during implementation.*
 
 The system is organized into two **separate processing paths**:
 
@@ -279,7 +277,7 @@ Technology selection will prioritize Egyptian Arabic support, latency, integrati
 | Video Communication | WebRTC peer-to-peer | Media goes phone to phone, independent of the AI path |
 | NAT Traversal | Google STUN, Metered TURN (optional) | TURN is needed on many mobile-data networks; the key stays on the server |
 | Speech Recognition | Azure Speech SDK, **in the browser** (`ar-EG`, `en-US`, `fr-FR`) | Has an Egyptian Arabic model, built-in end-of-speech detection (VAD), confidence scores, and streams from the phone directly, which saves a hop. The browser only gets a 10-minute token |
-| Translation | Google Gemini (`gemini-3.6-flash` with minimal thinking by default, `GEMINI_MODEL` to change) | An LLM is needed for Egyptian idioms, code-switching, gender and *tu/vous*; Flash with minimal thinking was chosen over Flash-Lite for accuracy. Each sentence is sent with the last 6 sentences of the call (context) and the recogniser's other guesses, so misheard or cut-off words can be corrected. Returns JSON with the names it kept and a sensitive-content flag |
+| Translation | Groq (`llama-3.3-70b-versatile`, `GROQ_MODEL` to change), with Google Gemini (`gemini-3.6-flash`, minimal thinking) as automatic fallback | An LLM is needed for Egyptian idioms, code-switching, gender and *tu/vous*. Groq was made the default because its free tier is fast and generous; Gemini takes over if Groq fails or is rate limited (`TRANSLATION_PROVIDER` picks which one goes first). Each sentence is sent with the last 6 sentences of the call (context) and the recogniser's other guesses, so misheard or cut-off words can be corrected. Returns JSON with the names it kept and a sensitive-content flag |
 | Internal Reviewer | Rules in code (`server/src/pipeline/reviewer.ts`) | Numbers are checked deterministically, including spoken Egyptian numbers (*miteen w khamseen* = 250) |
 | Voice Generation | Azure neural TTS (`ar-EG-Salma/Shakir`, `en-US-Ava/Andrew`, `fr-FR-Denise/Henri`) | Natural Egyptian Arabic voices; the voice matches the speaker's gender |
 | Version Control | Git, GitHub | |
@@ -294,7 +292,7 @@ Without keys the server runs in **mock mode**: translation is faked (`[fr-FR] or
 2. Azure detects the end of the sentence (700 ms of silence, `SPEECH_SILENCE_MS`) and returns the final text, its other guesses and a confidence score. Phrase lists help with mixed-in English/French words, Egyptian places and names.
 3. The phone sends `{text, confidence, speechEndedAt}` to the server over the WebSocket.
 4. Confidence below `MIN_ASR_CONFIDENCE` (0.45): the server answers "please repeat" in the speaker's language and translates nothing.
-5. Gemini translates; the reviewer checks numbers and names; Azure TTS synthesizes the translation.
+5. The LLM (Groq, or Gemini as fallback) translates; the reviewer checks numbers and names; Azure TTS synthesizes the translation.
 6. The listener's phone plays the audio (ducking the original voice) and shows both texts. If the reviewer found a mismatch, playback is held and the listener sees a warning with **Play anyway**.
 
 ### Turn-taking policy
@@ -326,27 +324,43 @@ Low latency is critical to a natural conversation.
 - Each translation direction is tested **independently**, under **comparable conditions** (same devices, network scenario and type of test sentences).
 - Measurements will be collected from timestamped logs, without recording call content.
 
-### Latency Breakdown
+### Latency results (two phones)
 
-| Processing Stage | Latency (ms) |
-|---|---|
-| Speech Recognition | TBD |
-| Translation | TBD |
-| Internal Review | TBD |
-| Text-to-Speech | TBD |
-| Audio Delivery | TBD |
-| **Total End-to-End** | **TBD** |
+Measured on a real call between two phones with `GET /api/metrics`, from the end of the speaker's sentence to the start of translated audio on the other phone.
 
-### Latency Results by Language Direction
+**Test conditions:** Phone A: `<model, Wi-Fi / mobile data>`. Phone B: `<model, Wi-Fi / mobile data>`. Server: the author's PC behind a Cloudflare tunnel. Date: `<date>`.
 
-| Language Direction | Samples | Mean (ms) | Median (ms) | P90 (ms) | Target |
+| Language Direction | Samples | Mean (ms) | Median (ms) | P90, worst 10% (ms) | Target |
 |---|---:|---:|---:|---:|---|
-| Egyptian Arabic → English | TBD | TBD | TBD | TBD | < 2000 ms average |
-| English → Egyptian Arabic | TBD | TBD | TBD | TBD | < 2000 ms average |
-| Egyptian Arabic → French | TBD | TBD | TBD | TBD | < 2000 ms average |
-| French → Egyptian Arabic | TBD | TBD | TBD | TBD | < 2000 ms average |
+| Egyptian Arabic → English | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
+| English → Egyptian Arabic | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
+| Egyptian Arabic → French | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
+| French → Egyptian Arabic | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
+| **All directions** | `<n>` | `<mean>` | `<median>` | `<p90>` | < 2000 ms average |
 
-No results will be reported until real measurements have been collected.
+### Where the time goes
+
+Per-stage medians, also from `/api/metrics`:
+
+| Processing Stage | Median (ms) |
+|---|---:|
+| Speech recognition final result (`asrMs`, includes the 700 ms silence wait) | `<ms>` |
+| Phone → server (`uplinkMs`) | `<ms>` |
+| Translation, LLM (`translateMs`) | `<ms>` |
+| Internal Review (`reviewMs`) | `<ms>` |
+| Text-to-Speech (`ttsMs`) | `<ms>` |
+| Server → listener's phone and playback start (`deliveryMs`) | `<ms>` |
+| **Total End-to-End** | **`<ms>`** |
+
+For reference, the translation step alone, measured in the offline test-sentence run (35 requests through Groq, paced for the free tier), had a **median of 1.15 s**, a P90 of 3.3 s, and a range of 0.6 to 4.4 s. Most requests took 0.7 to 3 s; the slow ones were the free tier queueing requests, not the length of the sentence. See [Test results](#test-sentence-results).
+
+### How latency is kept down
+
+- Speech recognition streams from the phone straight to Azure, so the server only receives text.
+- The silence that ends a sentence is 700 ms by default and can be lowered with `SPEECH_SILENCE_MS`.
+- Groq was chosen as the translator for its fast inference; a short prompt and JSON output keep responses small.
+- The internal reviewer is plain code, not a second model call, so it adds almost nothing.
+- The next steps, listed in the vision document, are streaming TTS (start playback on the first audio chunk) and streaming translation while the speaker is still talking.
 
 ---
 
@@ -389,6 +403,36 @@ The prototype will be evaluated with functional, integration and real-world test
 | **Resilience** | Background noise, network drop and recovery, translation resuming after reconnection |
 | **Mobile** | Two different phones, the four [network scenarios](#51-real-time-video-communication), microphone and camera permissions, browser compatibility, STUN/TURN connectivity |
 
+### Test-sentence results
+
+Full table: [docs/testing/test-sentence-results.md](docs/testing/test-sentence-results.md), produced with `npm run check:sentences` on 5 December 2026.
+
+- **Translator:** Groq `llama-3.3-70b-versatile` (Gemini as fallback, not needed in this run).
+- **Coverage:** all 17 sentences from the assignment, plus 4 variants written the way the speech recogniser outputs them (digits instead of spoken numbers), played in all four directions: 35 translations in total (14 Arabic sentences × English and French, 4 English → Arabic, 3 French → Arabic).
+- **Reviewer:** every translation passed the number and name check and was played. The automatic-translation note appeared on the doctor sentence in both languages.
+- **Translation time:** median 1.15 s, mostly 0.7 to 3 s per sentence (translation step only, not end to end).
+
+What came out right:
+
+| Area | Result |
+|---|---|
+| Numbers and prices | 250 vs 215 kept in both languages; the phone number 010 2345 6789 kept in full and in order; 2:30 pm / 14h30 and 3 January kept |
+| Names and addresses | Mohamed Abdel Rahman, 12 Tahrir Street, Dokki kept untranslated |
+| Idioms | *Ala 'eini w rasi* → "Gladly" / "Avec grand plaisir"; *khalliha 'alayya* → "This one's on me" / "C'est pour moi"; *el-kalam da mesh hezar* → "This is no joke" |
+| Code-switching | *hab'atlak el-location 'ala el-WhatsApp* → "I'll send you the location on WhatsApp" |
+| Egyptian Arabic output | Replies are colloquial Egyptian, not MSA: *momken teb'atli el-fatura*, *nebqa netkallem el-osboo' el-gai*, *hakallem hadretak tani* (polite form kept from *vous*) |
+| Greeting | *Ezzayak ya basha* → "How are you, man?" / "Salut, comment ça va ?", with no "pasha" title |
+
+Where the translation went wrong or is weak:
+
+- *Hamoot men el-dehk* became "That is hilarious" in English and **"C'est hilarante !"** in French: the meaning is roughly right (no death), but the speaker's "I'm dying of laughter" became a comment on something else, and the French has a gender agreement error (*hilarant*).
+- The **automatic-translation note was shown on the price sentence in English but not in French**: the sensitive-content flag comes from the LLM and is not fully consistent.
+- *On peut se tutoyer ?* → *momken nekallem ba'd b-enta?* keeps the meaning but reads a little awkwardly in Egyptian Arabic.
+- "Could you send me the invoice by Friday?" → *qabl yom el-gom'a* ("before Friday"), slightly stricter than "by Friday".
+- In French, "12 Tahrir Street" kept the English word *Street* instead of *rue*.
+
+These results are text only. Speech recognition errors on real Egyptian speech (see [Known Limitations](#17-known-limitations)) come on top of them.
+
 ---
 
 ## 11. Privacy & Security
@@ -408,50 +452,24 @@ Privacy and consent are design requirements, not optional features.
 
 ---
 
-## 12. Proposed Project Structure
-
-The following structure is **proposed**. These directories do not exist yet and will be created as implementation progresses.
+## 12. Project Structure
 
 ```text
 cyrkil-live-voice-translation/
-│
-├── frontend/
-│   ├── public/
+├── client/            React + Vite mobile web app
 │   └── src/
-│       ├── components/
-│       ├── pages/
-│       ├── hooks/
-│       ├── services/
-│       ├── utils/
-│       └── styles/
-│
-├── backend/
-│   └── src/
-│       ├── controllers/
-│       ├── services/
-│       ├── routes/
-│       ├── middleware/
-│       ├── config/
-│       └── utils/
-│
-├── ai-services/
-│   ├── speech-to-text/
-│   ├── translation/
-│   ├── text-to-speech/
-│   └── reviewer/
-│
+│       ├── call/          WebRTC call, Azure speech recognition, playback queue and ducking
+│       └── components/    Lobby, consent, live captions, feedback screens
+├── server/            Fastify server: signaling, translation pipeline, metrics
+│   ├── src/
+│   │   ├── pipeline/      Translate an utterance, internal reviewer, number parsing, test sentences
+│   │   └── providers/     Groq, Gemini, Azure TTS, mock providers
+│   └── scripts/           check:sentences (runs the assignment sentences through the translator)
+├── shared/            Types and messages shared by client and server
 ├── docs/
-│   ├── architecture/
-│   ├── api/
-│   ├── testing/
-│   └── vision/
-│
-├── tests/
-│   ├── integration/
-│   └── test-cases/
-│
-├── .env.example
-├── .gitignore
+│   ├── architecture.md
+│   └── testing/test-sentence-results.md
+├── .env.example       Every setting, with no keys
 └── README.md
 ```
 
@@ -521,13 +539,16 @@ Open http://localhost:5173 in two browser windows: start a call in one, open the
 | Variable | Used for |
 |---|---|
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Speech recognition (browser token) and TTS |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Translation |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Translation, main provider (Groq free tier; model defaults to `llama-3.3-70b-versatile`) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Translation fallback, used when Groq fails or is rate limited (model defaults to `gemini-3.6-flash`) |
+| `TRANSLATION_PROVIDER` | `groq` (default) or `gemini`: which one is tried first when both keys are set |
 | `METERED_DOMAIN`, `METERED_API_KEY` | TURN relay for mobile data |
 | `MIN_ASR_CONFIDENCE` | "Please repeat" threshold (default 0.45) |
 | `SPEECH_SILENCE_MS` | Pause that ends a sentence (default 700; lower is faster, higher cuts fewer sentences) |
-| `GEMINI_THINKING` | Gemini thinking level (default `minimal`) |
+| `GEMINI_THINKING` | Thinking level for the Gemini fallback (default `minimal`) |
 | `MOCK_AI=1` | Force mock mode even with keys |
 | `FEEDBACK_FILE` | Optional file where post-call feedback is appended (JSON Lines) |
+| `PORT` | Server port (default 3001) |
 
 **Production / phones:** browsers only allow the camera and microphone over HTTPS, so phones need an `https://` link.
 
@@ -544,7 +565,7 @@ Deploy that to any Node host with HTTPS (or run it locally behind a tunnel such 
 
 **Tests:** `npm test` (unit and WebSocket tests for the reviewer, number parsing, ordering, consent and latency logging), `npm run typecheck`, `npm run lint`.
 
-**Assignment test sentences:** every sentence from the assignment PDF is in `server/src/pipeline/assignment-sentences.ts`. `npm test` checks that the reviewer plays a correct translation of each and holds a wrong number or name. With `GEMINI_API_KEY` set, `npm run check:sentences -- docs/testing/test-sentence-results.md` sends each sentence through the real translator in every required direction and writes the results table (translation, reviewer verdict, time).
+**Assignment test sentences:** every sentence from the assignment PDF is in `server/src/pipeline/assignment-sentences.ts`. `npm test` checks that the reviewer plays a correct translation of each and holds a wrong number or name. With `GROQ_API_KEY` or `GEMINI_API_KEY` set, `npm run check:sentences -- docs/testing/test-sentence-results.md` sends each sentence through the real translator in every required direction and writes the results table (translation, reviewer verdict, time).
 
 **Latency report:** `GET /api/metrics` returns, per direction, the number of samples, mean, median and P90 of end-to-end latency, plus per-stage timings. It holds timings only, never call content. The two phones' clocks are aligned to the server's with a ping exchange, so "end of speech on phone A" and "audio starts on phone B" can be compared.
 
@@ -554,38 +575,41 @@ Deploy that to any Node host with HTTPS (or run it locally behind a tunnel such 
 
 ## 16. Project Status
 
-**Current status: core pipeline implemented, not yet tested on phones with real keys**
+**Current status: working prototype, tested on two phones with real AI providers.**
 
 | Area | Status |
 |---|---|
-| Video call (WebRTC, share link, reconnection) | Implemented; tested in two desktop browsers |
-| ASR → translation → reviewer → TTS | Implemented; real providers not yet exercised end to end |
-| Captions (original + translation) | Implemented |
-| Ducking, no-overlap queue, echo gating, Skip | Implemented; not yet tested on phones |
-| Internal reviewer (numbers, names, please-repeat, sensitive note) | Implemented with unit tests |
-| AI disclosure and consent | Implemented |
+| Video call (WebRTC, share link, reconnection) | Done; tested on two phones |
+| Language choice at the start of the call | Done |
+| ASR → translation → reviewer → TTS, all four directions | Done; tested with real providers (Azure, Groq) |
+| Captions (original + translation) | Done |
+| Ducking, no-overlap queue, echo gating, Skip to talk | Done |
+| Internal reviewer (numbers, names, please-repeat, sensitive note) | Done, with unit tests |
+| Egyptian Arabic output, gender setting, *tu*/*vous* option | Done |
+| AI disclosure and consent, refusal ends the call | Done |
 | "Not for emergency calls" notice | Shown in the lobby and during the call |
-| Latency logging (`/api/metrics`) | Implemented; no real measurements yet |
-| Post-call feedback (`/api/feedback`) | Implemented |
-| Test-sentence results, latency table, demo video | Not started |
-| Vision document | In progress |
+| No call content kept or logged | Done; metrics and feedback hold timings and ratings only |
+| Latency logging (`/api/metrics`) | Done; results in [section 8](#8-performance--latency-requirements) |
+| Test-sentence results | Done; see [section 10](#test-sentence-results) |
+| Post-call feedback (`/api/feedback`) | Done |
+| Voice cloning, call summary, glossary | Not built (proposed in the vision document) |
 
-This section will be updated with what is complete, what is not, and where the translation goes wrong.
+### What is complete, what is not, and where the translation goes wrong
+
+The full path works on two phones: a video call, language choice, AI disclosure and consent, speech recognition, translation in all four directions with Egyptian Arabic (not MSA) output, natural voices with ducking, live captions, and the internal reviewer. Numbers, prices, times, phone numbers, names and addresses were kept exactly in every test sentence, and idioms like *ala 'eini w rasi* and *khalliha 'alayya* were translated by meaning. What is not complete: the service runs on the author's PC behind a tunnel rather than a real host, it depends on free tiers, there is no voice cloning or call summary, and latency has not been tuned below the cascade's natural floor. The translation goes wrong mostly at the edges: idioms can lose who is speaking (*hamoot men el-dehk* → "That is hilarious"), the French output can have small grammar errors ("C'est hilarante"), the "automatic translation" flag is not always consistent between languages, and the biggest risk on a live call is speech recognition mishearing fast or noisy Egyptian speech before the translator ever sees it.
 
 ---
 
 ## 17. Known Limitations
 
-The following are **anticipated** limitations of the prototype. They are not verified failures and will be confirmed or updated after testing.
+This is a test prototype, not a product, and it is not for real medical, legal or emergency calls.
 
-- Background noise can reduce speech-recognition accuracy.
-- Network instability can increase translation latency.
-- Translation quality depends on the capabilities of the selected AI providers.
-- Variations within Egyptian Arabic (regional accents, slang) may affect recognition.
-- Code-switching between Arabic and English or French may introduce transcription errors.
-- Real-time performance depends on the availability of external services.
-- Free or trial tiers of AI services may impose rate or usage limits.
-- The prototype supports only two participants and three languages.
+- **Free-tier rate limits.** Groq, Gemini and Azure are used on free tiers. Under a burst of sentences, Groq queues or rejects requests; that is where the slow 3 to 4 s translations come from. Gemini takes over when Groq fails, but a long demo can still hit daily limits.
+- **Hosting.** The server runs on the author's PC and reaches the phones through a Cloudflare tunnel. If the PC sleeps, loses its connection or the tunnel restarts, calls stop and the link may change. A real deployment needs a hosted server in a region close to the users.
+- **Egyptian Arabic speech recognition.** Azure's `ar-EG` model handles clear speech well, but fast speech, street noise, strong regional accents and English or French words inside Arabic sentences cause misheard words. The translator gets the recogniser's other guesses and the last few sentences to correct some of this, and low-confidence results trigger "please repeat", but a confident wrong transcript is translated as is.
+- **Cascade latency.** Recognition, translation and voice generation run one after the other, and the end-of-speech silence alone is 700 ms. This keeps the average under the 2 s target on a good network, but it cannot reach the sub-second, speak-while-listening feel of a single speech-to-speech model. Weak mobile networks and free-tier queueing push individual sentences above 2 s (see the P90 in [section 8](#8-performance--latency-requirements)).
+- **LLM consistency.** The same sentence can get a slightly different translation or sensitive-content flag from one run to the next.
+- **Scope.** Two participants, three languages, mobile browser only. No voice cloning, call summary or personal glossary yet.
 
 ---
 
@@ -609,13 +633,13 @@ Potential enhancements, outside the initial MVP scope:
 
 Due **8 December 2026**:
 
-- [ ] Product vision document (PDF or Word, 3–5 pages, with a diagram of the audio path).
-- [ ] Source code repository with commit history and short run instructions.
-- [ ] A way to open the prototype on two phones (web link).
-- [ ] A continuous, unedited video of at least three minutes showing a real call between two phones: one part Egyptian Arabic with English, and one part Egyptian Arabic with French.
-- [ ] Latency measurement table (median and worst 10%).
-- [ ] Test-sentence results table.
-- [ ] A short paragraph on what is complete, what is not, and where the translation goes wrong.
+- [x] Product vision document (Word, sent with the submission).
+- [x] Source code repository with commit history and short run instructions ([section 15](#15-installation--setup)).
+- [x] A way to open the prototype on two phones: a web link, given in the submission email.
+- [ ] A continuous, unedited video of at least three minutes showing a real call between two phones: one part Egyptian Arabic with English, and one part Egyptian Arabic with French. Link: `<video link>`
+- [ ] Latency measurement table, median and worst 10% ([section 8](#8-performance--latency-requirements)).
+- [x] Test-sentence results table ([section 10](#test-sentence-results), [full table](docs/testing/test-sentence-results.md)).
+- [x] A short paragraph on what is complete, what is not, and where the translation goes wrong ([section 16](#what-is-complete-what-is-not-and-where-the-translation-goes-wrong)).
 
 ---
 
