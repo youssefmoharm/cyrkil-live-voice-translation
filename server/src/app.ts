@@ -234,6 +234,33 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
     }
   });
 
+  // Privacy dashboard: what the server holds for one call right now. Counts
+  // only, never the content itself.
+  const RoomQuery = z.object({ room: z.string().regex(/^[a-zA-Z0-9_-]{4,64}$/) });
+  app.get('/api/privacy', async (req, reply) => {
+    const q = RoomQuery.safeParse(req.query);
+    if (!q.success) return reply.code(400).send({ error: 'Invalid room.' });
+    const r = rooms.get(q.data.room);
+    return {
+      room: q.data.room,
+      callOpen: !!r,
+      peopleConnected: r?.members.length ?? 0,
+      contextSentences: r?.history.length ?? 0,
+      summaryOn: r?.summaryOn ?? false,
+      summarySentences: r?.transcript.length ?? 0,
+      feedbackEntries: feedback.countForRoom(q.data.room),
+      feedbackOnDisk: !!config.feedbackFile,
+    };
+  });
+
+  app.delete('/api/feedback', async (req, reply) => {
+    const q = RoomQuery.safeParse(req.query);
+    if (!q.success) return reply.code(400).send({ error: 'Invalid room.' });
+    const removed = await feedback.removeRoom(q.data.room);
+    app.log.info({ event: 'feedback-deleted', removed }, 'feedback deleted by user');
+    return { removed };
+  });
+
   app.get('/api/feedback', async () => ({ summary: feedback.report(), responses: feedback.all() }));
 
   /** Tells each person where the consented summary stands. */
