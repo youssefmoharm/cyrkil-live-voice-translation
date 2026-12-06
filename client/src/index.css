@@ -99,9 +99,48 @@ label:has(> input[type='file']) {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
-/* Full-page screens: a plain, flat background. */
+/*
+ * Full-page screens: a photo behind the page, darkened so text keeps its
+ * contrast (at least 80% canvas over the brightest photo) and fading to the
+ * plain canvas lower down. It stays still while the page scrolls. Each screen
+ * picks its photo with a photo-* class; the default is the video call.
+ */
 @utility bg-app {
+  position: relative;
+  isolation: isolate;
   background: var(--color-canvas);
+  &::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      linear-gradient(
+        180deg,
+        rgb(13 13 12 / 0.8) 0%,
+        rgb(13 13 12 / 0.88) 45%,
+        var(--color-canvas) 92%
+      ),
+      var(--page-photo, url('/images/cyrkil-business-meeting-960.webp'));
+    background-size: cover;
+    background-position: center 30%;
+  }
+}
+@utility photo-call {
+  --page-photo: url('/images/cyrkil-business-meeting-960.webp');
+}
+@utility photo-home {
+  --page-photo: url('/images/cyrkil-languages.webp');
+}
+@utility photo-captions {
+  --page-photo: url('/images/cyrkil-live-captions.webp');
+}
+@utility photo-participants {
+  --page-photo: url('/images/cyrkil-participants.webp');
+}
+@utility photo-voice {
+  --page-photo: url('/images/cyrkil-voice-messaging-960.webp');
 }
 
 /* Three bars that move while a translation is playing. */
@@ -213,4 +252,24 @@ label:has(> input[type='file']) {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgb(255 255 255 / 0.2);
+}
+
+/* Portrait bubbles on the home page drift slowly; still for reduced motion. */
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(7px, -10px);
+  }
+  66% {
+    transform: translate(-6px, 6px);
+  }
+}
+@utility animate-drift {
+  animation: drift 9s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }

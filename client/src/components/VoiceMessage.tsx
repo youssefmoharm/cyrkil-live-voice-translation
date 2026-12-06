@@ -132,7 +132,7 @@ export function VoiceMessage() {
   const locked = !ok || busy;
 
   return (
-    <main className="bg-app min-h-dvh">
+    <main className="bg-app photo-voice min-h-dvh">
       <div className="pt-safe pb-safe mx-auto flex min-h-dvh w-full max-w-md flex-col gap-5 px-5">
         <PageHeader title="Voice message" subtitle="Translate a recorded message" />
 

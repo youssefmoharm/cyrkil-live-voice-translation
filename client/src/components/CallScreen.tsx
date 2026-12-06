@@ -306,7 +306,7 @@ export function CallScreen({ session }: { session: CallSession }) {
   return (
     <main
       className={cx(
-        'flex h-dvh flex-col bg-canvas',
+        'bg-app photo-call flex h-dvh flex-col',
         !audioOnly && 'lg:flex-row phone-landscape:flex-row',
       )}
     >
@@ -321,7 +321,7 @@ export function CallScreen({ session }: { session: CallSession }) {
       <section
         aria-label="Video"
         className={cx(
-          'relative shrink-0 overflow-hidden bg-surface',
+          'relative shrink-0 overflow-hidden bg-surface/70',
           audioOnly
             ? 'h-[16dvh]'
             : 'h-[42dvh] lg:m-3 lg:mr-0 lg:h-auto lg:flex-1 lg:rounded-2xl lg:border lg:border-line phone-landscape:h-auto phone-landscape:w-[55%]',
