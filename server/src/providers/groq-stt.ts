@@ -1,4 +1,7 @@
 import type { Language } from '@cyrkil/shared';
+// undici's own FormData: Node's global one is not recognised by the undici
+// fetch used in httpFetch and was sent as the text "[object FormData]" (HTTP 400).
+import { FormData } from 'undici';
 import { httpFetch } from './http.ts';
 import type { Transcriber } from './types.ts';
 
@@ -49,8 +52,8 @@ export class GroqTranscriber implements Transcriber {
       body: form,
     });
     if (!res.ok) {
-      await res.body?.cancel();
-      throw new Error(`Groq transcription failed with HTTP ${res.status}`);
+      const detail = (await res.text().catch(() => '')).slice(0, 300);
+      throw new Error(`Groq transcription failed with HTTP ${res.status}: ${detail}`);
     }
     const body = (await res.json()) as { text?: string };
     return (body.text ?? '').trim();
