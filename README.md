@@ -608,7 +608,7 @@ npm run build             # builds the client into client/dist
 npm start                 # one server on $PORT serving the app, /api and /ws
 ```
 
-Deploy that to any Node host with HTTPS (or run it locally behind a tunnel such as `cloudflared tunnel --url http://localhost:3001`), then:
+**Hosted:** the repo includes a Render Blueprint (`render.yaml`) that runs this same build on a permanent HTTPS address, redeployed on every push to `main`. Step-by-step setup: [docs/deploy-render.md](docs/deploy-render.md). For local testing you can still run it behind a tunnel such as `cloudflared tunnel --url http://localhost:3001`. Then:
 
 1. Phone A opens the link, picks a language, taps **Start a call**, and shares the link.
 2. Phone B opens the shared link (iOS Safari or Android Chrome), picks a language, taps **Join the call**.
