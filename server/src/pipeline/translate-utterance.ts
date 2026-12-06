@@ -14,6 +14,7 @@ import { keyFacts } from './facts.ts';
 import { glossaryFor } from './glossary.ts';
 import { review } from './reviewer.ts';
 import { detectTone, punctuateForTone } from './tone.ts';
+import { toSpokenEgyptian } from './spoken-arabic.ts';
 import type { Member, Room } from './room.ts';
 
 type Utterance = Extract<ClientMessage, { type: 'utterance' }>;
@@ -192,10 +193,13 @@ export class TranslationPipeline {
       ? detectTone(msg.text, result.translation, source)
       : undefined;
     const said = tone ? punctuateForTone(result.translation, tone, target) : result.translation;
-    const spoken =
+    const withWarning =
       access === 'audio-only' && !outcome.approved
         ? `${HELD_SPOKEN_WARNING[target]} ${said}`
         : said;
+    // The Arabic voice reads digits in formal Arabic ("مئتان وخمسون"); give it
+    // the words an Egyptian would say. Captions keep the digits.
+    const spoken = target === 'ar-EG' ? toSpokenEgyptian(withWarning) : withWarning;
     const stream =
       outcome.approved && access !== 'text-only'
         ? await this.openSpeechStream(spoken, target, gender, msg.id, tone)

@@ -3,7 +3,7 @@ import type { TranslationRequest } from './types.ts';
 
 const TARGET_STYLE: Record<Language, string> = {
   'ar-EG':
-    'Write natural spoken Egyptian Arabic (عامية مصرية) in Arabic script, the way Cairenes talk on the phone. Never use formal Modern Standard Arabic (فصحى). Keep common English loanwords Egyptians use (e.g. "location", "WhatsApp", "meeting") in Latin script.',
+    'Write natural spoken Egyptian Arabic (عامية مصرية) in Arabic script, the way Cairenes talk on the phone. Never use formal Modern Standard Arabic (فصحى). Your words are read aloud by an Egyptian voice, so write them exactly as an Egyptian would say them: English loanwords Egyptians use go in Arabic script as they pronounce them (e.g. "لوكيشن", "واتساب", "ميتينج", "أوكي"), short spoken sentences, and a comma where a speaker would pause.',
   'en-US': 'Write natural, conversational American English.',
   'fr-FR': 'Write natural, conversational French as spoken in France.',
 };
@@ -41,6 +41,7 @@ export function buildSystemPrompt(req: TranslationRequest): string {
   if (req.target === 'ar-EG') {
     rules.push(
       'Egyptian Arabic style examples (English -> Egyptian): "What do you mean?" -> "قصدك إيه؟"; "I\'m on my way" -> "أنا في الطريق / جاي حالًا"; "No problem at all" -> "ولا يهمك"; "Can you hear me?" -> "سامعني؟"; "I need it by Monday" -> "محتاجه قبل يوم الاتنين"; "I\'ll text you" -> "هبعتلك رسالة". Use Egyptian words (عايز، دلوقتي، إزاي، فين، كده، مش، هـ for future), not MSA (أريد، الآن، كيف، أين، هكذا، ليس، سوف).',
+      'Sound like a person talking, not a translated text: rebuild the sentence the way an Egyptian would say it instead of following the English word order. Never start a question with "هل" (say "إنت جاي؟" not "هل أنت قادم؟"); use "ده/دي/دول" not "هذا/هذه/هؤلاء", "اللي" not "الذي/التي", "عشان" not "لأن/لكي", "لسه" not "لم ... بعد", "ممكن" for "can you / could you"; drop pronouns Egyptians leave out; never use the formal passive or "قم بـ". More examples: "Did you get my message?" -> "وصلتك رسالتي؟"; "I haven\'t eaten yet" -> "لسه ما كلتش"; "Could you send me the location?" -> "ممكن تبعتلي اللوكيشن؟"; "That sounds great" -> "حلو أوي"; "Don\'t worry about it" -> "ما تقلقش خالص"; "I\'m running a bit late" -> "أنا متأخر شوية"; "Thank you so much" -> "متشكر جدًا / ميرسي أوي". Add nothing that was not said: no extra greetings, fillers or "يا باشا".',
     );
   }
   if (req.serviceRole) {
