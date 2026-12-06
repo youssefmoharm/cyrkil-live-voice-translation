@@ -11,7 +11,7 @@ import {
   type Language,
   type Participant,
 } from '@cyrkil/shared';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { GlossaryEditor, loadGlossary, saveGlossary } from './GlossaryEditor.tsx';
 import {
   AudioLinesIcon,
@@ -481,8 +481,8 @@ const PRIVACY = [
     'Speech is streamed to Azure for recognition and the translated voice. CYRKIL never saves the audio.',
   ],
   [
-    'Video goes phone to phone',
-    'The picture travels directly between the two browsers (WebRTC), not through our server.',
+    'Video is not stored',
+    'The picture travels between the two browsers (WebRTC), through a relay on mobile data. It is not stored by our server.',
   ],
   [
     'Words are deleted when the call ends',
@@ -599,13 +599,21 @@ const STEPS = [
   ['Just talk', 'Each of you hears the other in your own language, with live captions.'],
 ] as const;
 
+/** The language an invited person gets by default, given the host's. */
+function partnerOf(host: Language): Language {
+  return host === 'ar-EG' ? 'en-US' : 'ar-EG';
+}
+
 export function Lobby(props: {
-  invited: boolean;
+  invitedRoom: string | null;
   error: string | null;
   onStart: (p: Participant) => Promise<void>;
 }) {
+  const invited = props.invitedRoom !== null;
   const initial = saved();
   const [language, setLanguage] = useState<Language>(initial.language ?? 'ar-EG');
+  // The language of the person who sent the invite, once the server tells us.
+  const [hostLanguage, setHostLanguage] = useState<Language | null>(null);
   const [gender, setGender] = useState<Gender>(initial.gender ?? 'male');
   const [formality, setFormality] = useState<Formality>(initial.formality ?? 'vous');
   const [mode, setMode] = useState<CallMode>(initial.mode ?? 'standard');
@@ -614,10 +622,30 @@ export function Lobby(props: {
   const [access, setAccess] = useState<AccessMode>(initial.access ?? 'standard');
   const [glossary, setGlossary] = useState<GlossaryEntry[]>(loadGlossary);
   const [busy, setBusy] = useState(false);
+  const room = props.invitedRoom;
+  useEffect(() => {
+    if (!room) return;
+    let gone = false;
+    fetch(`/api/rooms/${encodeURIComponent(room)}`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ language: Language | null }>) : null))
+      .then((v) => {
+        const host = v?.language ? LanguageSchema.safeParse(v.language).data : undefined;
+        if (gone || !host) return;
+        setHostLanguage(host);
+        // Never start an invited person on a language that cannot pair with the host's.
+        setLanguage((cur) => (isSupportedDirection(cur, host) ? cur : partnerOf(host)));
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [room]);
+
   // The languages the other person can speak, given mine.
-  const partners = LanguageSchema.options.filter(
-    (l) => l !== language && isSupportedDirection(language, l),
-  );
+  const partners = hostLanguage
+    ? [hostLanguage]
+    : LanguageSchema.options.filter((l) => isSupportedDirection(language, l));
+  const clash = hostLanguage !== null && !isSupportedDirection(language, hostLanguage);
 
   function updateGlossary(list: GlossaryEntry[]) {
     setGlossary(list);
@@ -625,6 +653,7 @@ export function Lobby(props: {
   }
 
   async function submit() {
+    if (clash) return;
     const p: Participant = { language, gender, formality };
     if (access !== 'standard') p.access = access;
     if (carryTone) p.carryTone = true;
@@ -660,8 +689,8 @@ export function Lobby(props: {
         >
           {/* Introduction */}
           <section className="animate-fade-up pt-6 lg:pt-0">
-            {!props.invited && <FaceBubbles />}
-            {props.invited ? (
+            {!invited && <FaceBubbles />}
+            {invited ? (
               <Badge tone="ok" className="mb-4">
                 <span className="h-1.5 w-1.5 rounded-full bg-ok" aria-hidden="true" />
                 You've been invited to a call
@@ -673,18 +702,20 @@ export function Lobby(props: {
               </Badge>
             )}
             <h1 className="text-[28px] leading-[1.15] font-semibold tracking-tight text-balance lg:text-5xl lg:leading-[1.08]">
-              {props.invited ? (
+              {invited ? (
                 'Join the call in your own language'
               ) : (
                 <>
-                  Talk face to face,
+                  Video calls,
                   <span className="block text-muted">each in your own language.</span>
                 </>
               )}
             </h1>
             <p className="mt-3 max-w-prose text-[15px] leading-relaxed text-muted lg:mt-5 lg:text-lg">
-              {props.invited
-                ? 'Choose the language you speak. The other person has already chosen theirs. Everything you say is translated and spoken to them.'
+              {invited
+                ? hostLanguage
+                  ? `The other person speaks ${LANGUAGE_LABELS[hostLanguage]}. Choose the language you speak. Everything you say is translated and spoken to them.`
+                  : 'Choose the language you speak. The other person has already chosen theirs. Everything you say is translated and spoken to them.'
                 : 'A video call where everything you say is translated and spoken to the other person, with live captions for both of you.'}
             </p>
             <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-muted lg:mt-6">
@@ -695,7 +726,7 @@ export function Lobby(props: {
                 </li>
               ))}
             </ul>
-            {!props.invited && <ModeTiles />}
+            {!invited && <ModeTiles />}
           </section>
 
           {/* Your settings: right column on large screens */}
@@ -708,18 +739,24 @@ export function Lobby(props: {
               <div className="flex flex-col gap-2" role="radiogroup" aria-label="I speak">
                 {LanguageSchema.options.map((code) => {
                   const active = language === code;
+                  // An invited person cannot pick a language the host's cannot pair with.
+                  const blocked =
+                    hostLanguage !== null && !isSupportedDirection(code, hostLanguage);
                   return (
                     <button
                       key={code}
                       type="button"
                       role="radio"
                       aria-checked={active}
+                      disabled={blocked}
                       onClick={() => setLanguage(code)}
                       className={cx(
                         'flex items-center gap-3 rounded-xl border p-3 text-left transition-colors',
                         active
                           ? 'border-accent/70 bg-accent/10'
-                          : 'border-line bg-surface hover:border-line-strong hover:bg-raised',
+                          : blocked
+                            ? 'cursor-not-allowed border-line bg-surface opacity-45'
+                            : 'border-line bg-surface hover:border-line-strong hover:bg-raised',
                       )}
                     >
                       <LanguageMark code={code} active={active} />
@@ -727,7 +764,14 @@ export function Lobby(props: {
                         <span className="text-[15px] font-medium" dir="auto">
                           {LANGUAGE_NATIVE_LABELS[code]}
                         </span>
-                        <span className="text-[13px] text-subtle">{LANGUAGE_LABELS[code]}</span>
+                        <span className="text-[13px] text-subtle">
+                          {LANGUAGE_LABELS[code]}
+                          {blocked &&
+                            hostLanguage &&
+                            (code === hostLanguage
+                              ? ' · the other person speaks it already'
+                              : ` · can't be paired with ${LANGUAGE_LABELS[hostLanguage]}`)}
+                        </span>
                       </span>
                       <span
                         aria-hidden="true"
@@ -752,11 +796,11 @@ export function Lobby(props: {
                   label={`Translated between ${LANGUAGE_LABELS[language]} and ${partners.map((l) => LANGUAGE_LABELS[l]).join(' or ')}`}
                 />
                 <p className="min-w-0 text-[13px] leading-snug text-muted">
-                  {props.invited ? 'Translated to and from ' : 'They can speak '}
+                  {invited ? 'Translated to and from ' : 'They can speak '}
                   <span className="text-fg">
                     {partners.map((l) => LANGUAGE_LABELS[l]).join(' or ')}
                   </span>
-                  {props.invited ? '.' : '. They choose when they open your link.'}
+                  {invited ? '.' : '. They choose when they open your link.'}
                 </p>
               </div>
             </fieldset>
@@ -911,7 +955,7 @@ export function Lobby(props: {
                 <Button
                   variant="primary"
                   size="lg"
-                  disabled={busy}
+                  disabled={busy || clash}
                   onClick={submit}
                   className="w-full"
                 >
@@ -920,7 +964,7 @@ export function Lobby(props: {
                       <Spinner />
                       Waiting for camera and microphone…
                     </>
-                  ) : props.invited ? (
+                  ) : invited ? (
                     'Join the call'
                   ) : (
                     'Start a call'
@@ -934,7 +978,7 @@ export function Lobby(props: {
           </section>
 
           {/* Everything secondary: left column on large screens */}
-          {!props.invited && (
+          {!invited && (
             <div className="mt-10 flex flex-col gap-8 lg:col-start-1 lg:row-start-2 lg:mt-12">
               <section aria-labelledby="how-title">
                 <Photo
@@ -968,9 +1012,9 @@ export function Lobby(props: {
             </div>
           )}
 
-          {!props.invited && <WaysToTalk />}
-          {!props.invited && <PrivacySection />}
-          {!props.invited && <FinalCta />}
+          {!invited && <WaysToTalk />}
+          {!invited && <PrivacySection />}
+          {!invited && <FinalCta />}
 
           <div className="mt-10 lg:col-span-2 lg:mt-14">
             <EmergencyNotice />

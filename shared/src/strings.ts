@@ -15,6 +15,59 @@ export const AI_DISCLOSURE: Record<Language, string> = {
     "Cet appel est traduit par une intelligence artificielle. Si vous n'êtes pas d'accord, vous pouvez refuser et quitter l'appel.",
 };
 
+/** Face to face: one phone on the table, so there is no call to leave. */
+export const FACE_TO_FACE_DISCLOSURE: Record<Language, string> = {
+  'ar-EG': 'المحادثة دي بيترجمها ذكاء اصطناعي. لو مش موافق، دوس على ✕ عشان نوقف.',
+  'en-US': 'This conversation is translated by AI. If you do not agree, tap ✕ to stop.',
+  'fr-FR':
+    "Cette conversation est traduite par une intelligence artificielle. Si vous n'êtes pas d'accord, appuyez sur ✕ pour arrêter.",
+};
+
+/** Texts on the in-call cards, so each person sees only their own language. */
+export const CALL_CARD_TEXT: Record<
+  Language,
+  {
+    aiTranslation: string;
+    accept: string;
+    refuse: string;
+    summaryTitle: string;
+    summaryBody: string;
+    agree: string;
+    no: string;
+  }
+> = {
+  'ar-EG': {
+    aiTranslation: 'ترجمة بالذكاء الاصطناعي',
+    accept: 'موافق',
+    refuse: 'رفض',
+    summaryTitle: 'طلب ملخص للمكالمة',
+    summaryBody:
+      'الطرف التاني عايز ملخص للمكالمة. لو وافقت، الكلام اللي هتقولوه من دلوقتي هيتحفظ في الذاكرة لحد ما المكالمة تخلص، وكل واحد فيكم هياخد ملخص بلغته. مفيش حاجة بتتحفظ بعد المكالمة.',
+    agree: 'موافق',
+    no: 'لأ',
+  },
+  'en-US': {
+    aiTranslation: 'AI translation',
+    accept: 'OK',
+    refuse: 'Refuse',
+    summaryTitle: 'Call summary request',
+    summaryBody:
+      'The other person would like a summary of this call. If you agree, what you both say from now on is kept in memory until the call ends, and each of you gets a summary in your own language. Nothing is saved after the call.',
+    agree: 'Agree',
+    no: 'No',
+  },
+  'fr-FR': {
+    aiTranslation: 'Traduction par IA',
+    accept: "D'accord",
+    refuse: 'Refuser',
+    summaryTitle: "Demande de résumé de l'appel",
+    summaryBody:
+      "L'autre personne souhaite un résumé de cet appel. Si vous acceptez, ce que vous dites tous les deux à partir de maintenant est gardé en mémoire jusqu'à la fin de l'appel, et chacun reçoit un résumé dans sa langue. Rien n'est conservé après l'appel.",
+    agree: "J'accepte",
+    no: 'Non',
+  },
+};
+
 export const AUTOMATIC_TRANSLATION_NOTE: Record<Language, string> = {
   'ar-EG': 'تنبيه: الترجمة دي أوتوماتيك ومش بديل عن مترجم متخصص.',
   'en-US':

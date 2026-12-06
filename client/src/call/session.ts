@@ -114,9 +114,18 @@ export class CallSession {
   private readonly roomId: string;
   private readonly me: Participant;
 
-  constructor(roomId: string, me: Participant, localStream: MediaStream) {
+  /** Called when the other person speaks a language this call cannot pair with mine. */
+  private readonly onLanguageClash: ((peerLanguage: Language) => void) | undefined;
+
+  constructor(
+    roomId: string,
+    me: Participant,
+    localStream: MediaStream,
+    onLanguageClash?: (peerLanguage: Language) => void,
+  ) {
     this.roomId = roomId;
     this.me = me;
+    this.onLanguageClash = onLanguageClash;
     this.state = {
       phase: 'connecting',
       online: false,
@@ -303,6 +312,10 @@ export class CallSession {
       case 'room-full':
         this.end('This call already has two people.', 'room-full');
         return;
+      case 'language-clash':
+        this.end('The other person speaks the same language as you.');
+        this.onLanguageClash?.(msg.peerLanguage);
+        return;
       case 'peer-joined':
         // The person already in the room starts (or restarts) the WebRTC call.
         this.set({ peer: msg.peer, notice: null });
@@ -328,6 +341,9 @@ export class CallSession {
             peer: null,
             peerConsented: false,
             remoteStream: null,
+            // The server forgets a pending or running summary when someone leaves.
+            summary: { ...this.state.summary, state: 'off', busy: false },
+            interpreter: null,
             notice:
               msg.reason === 'left'
                 ? 'The other person left. You can wait for them to rejoin.'

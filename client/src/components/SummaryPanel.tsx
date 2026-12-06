@@ -1,3 +1,4 @@
+import { CALL_CARD_TEXT } from '@cyrkil/shared';
 import type { CallSession, CallState } from '../call/session.ts';
 import { FileTextIcon } from './icons.tsx';
 import { Button, Callout, Spinner } from './ui.tsx';
@@ -9,35 +10,34 @@ import { Button, Callout, Spinner } from './ui.tsx';
  */
 export function SummaryPanel({ s, session }: { s: CallState; session: CallSession }) {
   const { state, busy, text, error } = s.summary;
+  const t = CALL_CARD_TEXT[session.language];
   return (
     <>
       {state === 'asked-by-peer' && (
         <section
           aria-labelledby="summary-ask"
           className="animate-fade-up mb-3 flex flex-col gap-3 rounded-2xl border border-accent/40 bg-accent/10 p-4"
+          dir={session.language === 'ar-EG' ? 'rtl' : 'ltr'}
+          lang={session.language}
         >
           <p
             id="summary-ask"
             className="flex items-center gap-2 text-sm font-semibold text-accent-text"
           >
             <FileTextIcon className="h-4 w-4" />
-            Call summary request
+            {t.summaryTitle}
           </p>
-          <p className="text-sm leading-relaxed text-fg/90">
-            The other person would like a summary of this call. If you agree, what you both say from
-            now on is kept in memory until the call ends, and each of you gets a summary in your own
-            language. Nothing is saved after the call.
-          </p>
+          <p className="text-sm leading-relaxed text-fg/90">{t.summaryBody}</p>
           <div className="flex flex-col gap-2 min-[400px]:flex-row">
             <Button
               variant="primary"
               className="flex-1"
               onClick={() => session.summaryConsent(true)}
             >
-              Agree · موافق · D'accord
+              {t.agree}
             </Button>
             <Button className="flex-1" onClick={() => session.summaryConsent(false)}>
-              No · لا · Non
+              {t.no}
             </Button>
           </div>
         </section>

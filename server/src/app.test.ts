@@ -187,6 +187,46 @@ test('a third person cannot join a full room', async () => {
   c.ws.close();
 });
 
+test('a second person with the same language is turned away, and can rejoin with another', async () => {
+  const app = await buildApp({}, { config, synthesizer: new MockSynthesizer() });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const addr = app.server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const a = new Client(`ws://127.0.0.1:${port}/ws`);
+  const b = new Client(`ws://127.0.0.1:${port}/ws`);
+  close = async () => {
+    a.ws.close();
+    b.ws.close();
+    await app.close();
+  };
+  await Promise.all([a.open(), b.open()]);
+  expect((await app.inject('/api/rooms/clash1')).json()).toEqual({ language: null });
+  a.send({
+    type: 'join',
+    roomId: 'clash1',
+    clientId: 'client-a-123',
+    participant: { language: 'ar-EG', gender: 'male', formality: 'vous' },
+  });
+  await a.next('joined');
+  // The invite screen can ask which language the host speaks.
+  expect((await app.inject('/api/rooms/clash1')).json()).toEqual({ language: 'ar-EG' });
+  b.send({
+    type: 'join',
+    roomId: 'clash1',
+    clientId: 'client-b-123',
+    participant: { language: 'ar-EG', gender: 'female', formality: 'vous' },
+  });
+  expect((await b.next('language-clash')).peerLanguage).toBe('ar-EG');
+  // Not seated: the same socket can join again with a language that pairs.
+  b.send({
+    type: 'join',
+    roomId: 'clash1',
+    clientId: 'client-b-123',
+    participant: { language: 'fr-FR', gender: 'female', formality: 'vous' },
+  });
+  expect((await b.next('joined')).peer?.language).toBe('ar-EG');
+});
+
 test('gives the translator the recent conversation as context', async () => {
   const seen: (string | undefined)[][] = [];
   const recording: Translator = {

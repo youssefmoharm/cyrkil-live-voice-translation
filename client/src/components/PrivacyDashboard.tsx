@@ -16,9 +16,10 @@ interface ServerView {
 import { LAST_ROOM_KEY } from '../keys.ts';
 export { LAST_ROOM_KEY };
 
-type Status = 'never' | 'deleted' | 'memory' | 'kept';
+type Status = 'never' | 'none' | 'deleted' | 'memory' | 'kept';
 const BADGE: Record<Status, { text: string; tone: Tone; icon: ReactNode }> = {
   never: { text: 'Never stored', tone: 'ok', icon: <CheckIcon className="h-3 w-3" /> },
+  none: { text: 'Nothing stored', tone: 'ok', icon: <CheckIcon className="h-3 w-3" /> },
   deleted: { text: 'Deleted', tone: 'ok', icon: <CheckIcon className="h-3 w-3" /> },
   memory: { text: 'In memory now', tone: 'warn', icon: <ClockIcon className="h-3 w-3" /> },
   kept: { text: 'Kept', tone: 'info', icon: <InfoIcon className="h-3 w-3" /> },
@@ -128,6 +129,18 @@ export function PrivacyDashboard() {
     }
   }
 
+  /** Removes everything CYRKIL keeps in this browser. */
+  function clearPhone() {
+    localStorage.removeItem('cyrkil-settings');
+    localStorage.removeItem(LAST_ROOM_KEY);
+    saveGlossary([]);
+    refreshLocal();
+    setRoom(null);
+    setServer(null);
+    setLoad('done');
+    setMessage({ tone: 'ok', text: 'Cleared. Nothing from CYRKIL is stored on this phone now.' });
+  }
+
   const s = server;
   return (
     <main className="bg-app photo-participants min-h-dvh">
@@ -194,20 +207,22 @@ export function PrivacyDashboard() {
           <Row
             title="Video"
             status="never"
-            detail="Goes phone to phone (WebRTC). It does not pass through or get saved on our server."
+            detail="Goes phone to phone (WebRTC), or through a relay on mobile data. It is not stored by our server."
           />
           <Row
             title="What was said (text and translations)"
-            status={s?.contextSentences ? 'memory' : 'deleted'}
+            status={!room ? 'none' : s?.contextSentences ? 'memory' : 'deleted'}
             detail={
               s?.contextSentences
                 ? `The call is still open: the last ${s.contextSentences} sentence(s) are in server memory as translation context. They are deleted when the call ends.`
-                : 'Only the last 6 sentences are kept, in memory, during the call. Deleted when the call ended. Never written to disk or logs.'
+                : room
+                  ? 'Only the last 6 sentences are kept, in memory, during the call. Deleted when the call ended. Never written to disk or logs.'
+                  : 'No call on this phone yet. During a call only the last 6 sentences are kept, in memory, and deleted when it ends. Never written to disk or logs.'
             }
           />
           <Row
             title="Call summary transcript"
-            status={s?.summarySentences ? 'memory' : 'deleted'}
+            status={!room ? 'none' : s?.summarySentences ? 'memory' : 'deleted'}
             detail={
               s?.summaryOn
                 ? `Both people agreed to a summary: ${s.summarySentences} sentence(s) in memory until the call ends.`
@@ -216,7 +231,7 @@ export function PrivacyDashboard() {
           />
           <Row
             title="Feedback you sent"
-            status={s?.feedbackEntries ? 'kept' : 'deleted'}
+            status={!room ? 'none' : s?.feedbackEntries ? 'kept' : 'deleted'}
             detail={
               s?.feedbackEntries
                 ? `${s.feedbackEntries} entry: rating, issue tags, optional comment, duration and number of sentences (no call content)${s.feedbackOnDisk ? ', saved in a file on the server' : ', in server memory'}.`
@@ -238,10 +253,20 @@ export function PrivacyDashboard() {
           />
         </Group>
 
-        <Group title="On this phone">
+        <Group
+          title="On this phone"
+          aside={
+            (local.settings || local.glossary > 0 || room) && (
+              <Button size="sm" variant="danger-soft" onClick={clearPhone}>
+                <TrashIcon className="h-3.5 w-3.5" />
+                Clear this phone
+              </Button>
+            )
+          }
+        >
           <Row
             title="My settings (language, gender, options)"
-            status={local.settings ? 'kept' : 'deleted'}
+            status={local.settings ? 'kept' : 'none'}
             detail="Saved in this browser so you don't pick them every time."
             action={
               local.settings
@@ -257,8 +282,12 @@ export function PrivacyDashboard() {
           />
           <Row
             title="My glossary"
-            status={local.glossary ? 'kept' : 'deleted'}
-            detail={`${local.glossary} entr${local.glossary === 1 ? 'y' : 'ies'}, saved in this browser only. Sent with each call, never stored on the server.`}
+            status={local.glossary ? 'kept' : 'none'}
+            detail={
+              local.glossary
+                ? `${local.glossary} entr${local.glossary === 1 ? 'y' : 'ies'}, saved in this browser only. Sent with each call, never stored on the server.`
+                : 'Saved in this browser only when you add terms. Sent with each call, never stored on the server.'
+            }
             action={
               local.glossary
                 ? {
@@ -273,7 +302,7 @@ export function PrivacyDashboard() {
           />
           <Row
             title="Last call link"
-            status={room ? 'kept' : 'deleted'}
+            status={room ? 'kept' : 'none'}
             detail="The id of your last call, so this page can show it."
             action={
               room

@@ -2,7 +2,12 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
-import { ClientMessageSchema, FeedbackSchema, type ServerMessage } from '@cyrkil/shared';
+import {
+  ClientMessageSchema,
+  FeedbackSchema,
+  isSupportedDirection,
+  type ServerMessage,
+} from '@cyrkil/shared';
 import { fastify, type FastifyServerOptions } from 'fastify';
 import type { Config } from './config.ts';
 import { loadConfig } from './config.ts';
@@ -124,6 +129,15 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
       }
     }
     return { iceServers: FALLBACK_ICE_SERVERS };
+  });
+
+  // The language of the person waiting in a room, so the invite screen can
+  // pick a different one for the person joining. Nothing else is shared.
+  app.get<{ Params: { id: string } }>('/api/rooms/:id', async (req, reply) => {
+    if (!/^[a-zA-Z0-9_-]{4,64}$/.test(req.params.id))
+      return reply.code(400).send({ error: 'Invalid room id.' });
+    const host = rooms.get(req.params.id)?.members[0];
+    return { language: host?.participant.language ?? null };
   });
 
   // Latency report (timings only, no call content).
@@ -320,6 +334,12 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
         } else {
           if (r.members.length >= MAX_MEMBERS) {
             conn.send({ type: 'room-full' });
+            return;
+          }
+          // An Arabic <-> Arabic (or English <-> French) call would translate nothing.
+          const host = r.members[0];
+          if (host && !isSupportedDirection(msg.participant.language, host.participant.language)) {
+            conn.send({ type: 'language-clash', peerLanguage: host.participant.language });
             return;
           }
           me = {
