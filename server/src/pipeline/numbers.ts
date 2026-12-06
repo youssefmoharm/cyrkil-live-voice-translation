@@ -356,14 +356,37 @@ function equivalent(a: string, b: string): boolean {
   return (x >= 13 && x <= 23 && x - 12 === y) || (y >= 13 && y <= 23 && y - 12 === x);
 }
 
+/**
+ * A phone number or reference ("01023456789") that the translation wrote as
+ * comma-separated groups ("010, 2345, 6789"): finds the run of consecutive
+ * numbers whose digits, in order, are exactly the source digits.
+ */
+function findSplit(n: string, remaining: string[]): { start: number; count: number } | null {
+  if (n.length < 7 && !(n.startsWith('0') && n.length >= 4)) return null;
+  for (let start = 0; start < remaining.length; start++) {
+    let joined = '';
+    for (let end = start; end < remaining.length && joined.length < n.length; end++) {
+      joined += remaining[end];
+      if (joined === n && end > start) return { start, count: end - start + 1 };
+      if (!n.startsWith(joined)) break;
+    }
+  }
+  return null;
+}
+
 /** Numbers in the source that do not appear in the translation. */
 export function missingNumbers(source: string, translation: string): string[] {
   const remaining = extractNumbers(translation);
   const missing: string[] = [];
   for (const n of extractNumbers(source)) {
     const idx = remaining.findIndex((m) => equivalent(n, m));
-    if (idx === -1) missing.push(n);
-    else remaining.splice(idx, 1);
+    if (idx !== -1) {
+      remaining.splice(idx, 1);
+      continue;
+    }
+    const split = findSplit(n, remaining);
+    if (split) remaining.splice(split.start, split.count);
+    else missing.push(n);
   }
   return missing;
 }

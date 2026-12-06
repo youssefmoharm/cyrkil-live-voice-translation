@@ -59,3 +59,49 @@ test('flags medical content even when the model does not', () => {
   expect(out.sensitive).toBe(true);
   expect(out.approved).toBe(true);
 });
+
+test('a phone number written in comma-separated groups is not held', () => {
+  const out = review({
+    original: 'رقمي صفر واحد صفر، اتنين تالتة أربعة خمسة، ستة سبعة تمانية تسعة',
+    confidence: 0.9,
+    result: result('My number is 010, 2345, 6789.'),
+  });
+  expect(out.warnings).toEqual([]);
+});
+
+test('a phone number with swapped digits in groups is still held', () => {
+  const out = review({
+    original: 'رقمي ٠١٠ ٢٣٤٥ ٦٧٨٩',
+    confidence: 0.9,
+    result: result('My number is 010, 2354, 6789.'),
+  });
+  expect(out.approved).toBe(false);
+  expect(out.warnings[0]?.kind).toBe('number-mismatch');
+});
+
+test('a street name phrased differently in the name list is not held', () => {
+  const out = review({
+    original: 'اسمي محمد عبد الرحمن، ساكن في 12 شارع التحرير، الدقي',
+    confidence: 0.9,
+    result: result("Je m'appelle Mohamed Abdel Rahman, j'habite au 12, rue Tahrir, Dokki.", {
+      names: [
+        { source: 'محمد عبد الرحمن', target: 'Mohamed Abdel Rahman' },
+        { source: 'شارع التحرير', target: 'rue du Tahrir' },
+        { source: 'الدقي', target: 'Dokki' },
+      ],
+    }),
+  });
+  expect(out.warnings).toEqual([]);
+});
+
+test('a street name that was changed is still held', () => {
+  const out = review({
+    original: 'ساكن في 12 شارع التحرير',
+    confidence: 0.9,
+    result: result("J'habite au 12, rue de la Liberté.", {
+      names: [{ source: 'شارع التحرير', target: 'rue Tahrir' }],
+    }),
+  });
+  expect(out.approved).toBe(false);
+  expect(out.warnings[0]?.kind).toBe('name-mismatch');
+});
