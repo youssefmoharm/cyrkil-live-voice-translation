@@ -1,0 +1,16 @@
+{
+  "name": "cyrkil-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android wrapper (Capacitor) that opens the hosted CYRKIL app with camera and microphone access.",
+  "scripts": {
+    "configure": "node configure.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/core": "^9.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.0"
+  }
+}
