@@ -52,7 +52,64 @@ export interface ReviewOutcome {
   sensitive: boolean;
 }
 
-const squash = (s: string) => s.toLowerCase().replace(/[\s\p{P}]+/gu, '');
+const squash = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\s\p{P}]+/gu, '');
+
+// Words around a name that a translation may phrase its own way ("Tahrir
+// Street" / "rue Tahrir" / "شارع التحرير"): they are not the name itself.
+const GENERIC = new Set([
+  'street',
+  'st',
+  'road',
+  'rd',
+  'avenue',
+  'ave',
+  'square',
+  'district',
+  'city',
+  'the',
+  'of',
+  'rue',
+  'avenue',
+  'boulevard',
+  'place',
+  'quartier',
+  'ville',
+  'du',
+  'de',
+  'des',
+  'la',
+  'le',
+  'les',
+  'l',
+  'al',
+  'el',
+  'شارع',
+  'ميدان',
+  'حي',
+  'مدينة',
+  'منطقة',
+]);
+
+/**
+ * True when the translation keeps the name, even if the model's own name
+ * list spells the wrapper differently: every distinctive word of it must be
+ * there ("rue du Tahrir" is kept by "12, rue Tahrir"). A changed or dropped
+ * name ("Mohamed" -> "Ahmed") is still caught.
+ */
+function keepsName(target: string, translation: string): boolean {
+  const trans = squash(translation);
+  if (trans.includes(squash(target))) return true;
+  const words = target
+    .split(/[\s\p{P}]+/u)
+    .map(squash)
+    .filter((w) => w.length >= 2 && !GENERIC.has(w));
+  return words.length > 0 && words.every((w) => trans.includes(w));
+}
 
 /**
  * Reviews a translation before it is played. Low ASR confidence is handled
@@ -72,10 +129,9 @@ export function review({ original, result, glossary, target }: ReviewInput): Rev
   // Names the model reported: the source form must really be in the original
   // (otherwise ignore it), and the target form must really be in the translation.
   const orig = squash(original);
-  const trans = squash(result.translation);
   for (const { source, target } of result.names) {
     if (!source.trim() || !orig.includes(squash(source))) continue;
-    if (!target.trim() || !trans.includes(squash(target))) {
+    if (!target.trim() || !keepsName(target, result.translation)) {
       warnings.push({
         kind: 'name-mismatch',
         detail: `"${source}" may have been changed or dropped.`,
