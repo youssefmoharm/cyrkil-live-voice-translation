@@ -508,7 +508,7 @@ The APK in `mobile/` is a thin Capacitor wrapper that opens the hosted app with 
 - **Download:** [latest release](https://github.com/youssefmoharm/cyrkil-live-voice-translation/releases/latest) → `CYRKIL-Live-Translate.apk`.
 - **Build a new one:** GitHub → **Actions** → **Android APK** → **Run workflow**, and paste the hosted `https://` link. The workflow publishes the APK as a new release.
 
----
+--- 
 
 ## 13. API reference
 
