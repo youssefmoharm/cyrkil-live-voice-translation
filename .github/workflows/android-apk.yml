@@ -43,6 +43,12 @@ jobs:
           perms='    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <uses-feature android:name="android.hardware.microphone" android:required="false" />'
           sed -i "s#</manifest>#${perms}\n</manifest>#" "$manifest"
           grep -n "permission\|uses-feature" "$manifest"
+      - name: Use the CYRKIL launcher icon
+        run: |
+          res=android/app/src/main/res
+          cp -r icons/mipmap-* "$res"/
+          mkdir -p "$res/values"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0F766E</color>\n</resources>\n' > "$res/values/ic_launcher_background.xml"
       - run: npx cap sync android
       - name: Build APK
         working-directory: mobile/android
