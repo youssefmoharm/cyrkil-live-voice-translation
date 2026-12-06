@@ -14,7 +14,8 @@ import {
   type TranslationPayload,
 } from '@cyrkil/shared';
 import { ServerClock } from './clock.ts';
-import { AudioChunks, TranslationPlayer } from './player.ts';
+import { AudioChunks, TranslationPlayer, type OriginalVoice } from './player.ts';
+import { ORIGINAL_VOICE_KEY } from '../keys.ts';
 import type { RecognizedUtterance, Recognizer } from './recognizer.ts';
 import { Signaling } from './signaling.ts';
 
@@ -52,6 +53,8 @@ export interface CallState {
   endedReason: string | null;
   micOn: boolean;
   camOn: boolean;
+  /** The other person's own voice: quiet between translations, or off. */
+  originalVoice: OriginalVoice;
   speechMode: 'azure' | 'typing-only';
   notice: string | null;
   localStream: MediaStream | null;
@@ -139,6 +142,7 @@ export class CallSession {
       endedReason: null,
       micOn: true,
       camOn: true,
+      originalVoice: localStorage.getItem(ORIGINAL_VOICE_KEY) === 'off' ? 'off' : 'low',
       speechMode: 'typing-only',
       notice: null,
       localStream,
@@ -149,6 +153,7 @@ export class CallSession {
       liveSince: null,
     };
     this.player = new TranslationPlayer((playing) => this.set({ playing }));
+    this.player.setOriginalVoice(this.state.originalVoice);
     this.player.unlock(); // the constructor runs inside the Join tap
     void this.loadIceServers();
     this.signaling = new Signaling({
@@ -225,6 +230,14 @@ export class CallSession {
     if (!micOn) this.stopRecognizer();
     else if (this.state.phase === 'live') void this.startRecognizer();
     this.set({ micOn });
+  }
+
+  /** Switches the other person's original voice between quiet and off. */
+  toggleOriginalVoice(): void {
+    const originalVoice: OriginalVoice = this.state.originalVoice === 'off' ? 'low' : 'off';
+    localStorage.setItem(ORIGINAL_VOICE_KEY, originalVoice);
+    this.player.setOriginalVoice(originalVoice);
+    this.set({ originalVoice });
   }
 
   toggleCam(): void {
@@ -554,6 +567,8 @@ export class CallSession {
     };
     pc.ontrack = (e) => {
       this.set({ remoteStream: e.streams[0] ?? new MediaStream([e.track]) });
+      // A track added to a stream already on screen: apply the voice level to it too.
+      this.player.syncRemote();
     };
     pc.onconnectionstatechange = () => {
       this.set({ rtc: pc.connectionState });

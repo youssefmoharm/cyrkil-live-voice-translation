@@ -158,6 +158,13 @@ export const VolumeIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const VolumeOffIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M11 5L6 9H2v6h4l5 4z" />
+    <path d="M22 9l-6 6M16 9l6 6" />
+  </Svg>
+);
+
 export const AlertIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />

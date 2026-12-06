@@ -21,6 +21,7 @@ import {
   ShareIcon,
   UserIcon,
   VolumeIcon,
+  VolumeOffIcon,
 } from './icons.tsx';
 import { KeyFacts } from './KeyFacts.tsx';
 import { SummaryPanel } from './SummaryPanel.tsx';
@@ -635,6 +636,18 @@ export function CallScreen({ session }: { session: CallSession }) {
               onClick={() => session.toggleMic()}
             >
               {s.micOn ? <MicIcon /> : <MicOffIcon />}
+            </ControlButton>
+            <ControlButton
+              label={s.originalVoice === 'off' ? 'Original off' : 'Original low'}
+              ariaLabel={
+                s.originalVoice === 'off'
+                  ? "Play the other person's original voice quietly"
+                  : "Turn off the other person's original voice"
+              }
+              off={s.originalVoice === 'off'}
+              onClick={() => session.toggleOriginalVoice()}
+            >
+              {s.originalVoice === 'off' ? <VolumeOffIcon /> : <VolumeIcon />}
             </ControlButton>
             <ControlButton
               label={s.camOn ? 'Camera' : 'Camera on'}
