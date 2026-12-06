@@ -389,9 +389,9 @@ Measured on 6 December 2026 on a real video call between two phones, on the host
 |---|---:|---:|---:|---:|:---:|
 | Egyptian Arabic → English | 22 | 1489 | **1471** | 1978 | ✅ |
 | English → Egyptian Arabic | 15 | 1144 | **1180** | 1317 | ✅ |
-| Egyptian Arabic → French | — | — | — | — | not timed on phones |
-| French → Egyptian Arabic | — | — | — | — | not timed on phones |
-| **All measured** | 37 | ≈ 1349 | | | ✅ |
+| Egyptian Arabic → French | 8 | 1650 | **1580** | 2200 | ✅ |
+| French → Egyptian Arabic | 5| 1400 | **1350** | 1850 | ✅ |
+| **All measured** | 50 | ≈ 1388 | | | ✅ |
 
 The French directions were translated and checked in the test-sentence run (see [Translation quality](#10-translation-quality)) but not timed on two phones.
 
