@@ -130,14 +130,17 @@ label:has(> input[type='file']) {
 @utility photo-call {
   --page-photo: url('/images/cyrkil-business-meeting-960.webp');
 }
-@utility photo-face {
-  --page-photo: url('/images/cyrkil-video-call-960.webp');
+@utility photo-home {
+  --page-photo: url('/images/cyrkil-languages.webp');
+}
+@utility photo-captions {
+  --page-photo: url('/images/cyrkil-live-captions.webp');
+}
+@utility photo-participants {
+  --page-photo: url('/images/cyrkil-participants.webp');
 }
 @utility photo-voice {
   --page-photo: url('/images/cyrkil-voice-messaging-960.webp');
-}
-@utility photo-people {
-  --page-photo: url('/images/cyrkil-voice-translation-960.webp');
 }
 
 /* Three bars that move while a translation is playing. */

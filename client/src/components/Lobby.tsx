@@ -360,7 +360,7 @@ export function Lobby(props: {
   }
 
   return (
-    <main className="bg-app photo-call min-h-dvh">
+    <main className="bg-app photo-home min-h-dvh">
       <div className="pt-safe mx-auto w-full max-w-md px-5 lg:max-w-5xl lg:px-8">
         <header className="flex items-center justify-between gap-3 py-4">
           <Wordmark />

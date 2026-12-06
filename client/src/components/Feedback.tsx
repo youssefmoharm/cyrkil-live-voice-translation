@@ -52,7 +52,7 @@ export function CallEnded(props: {
   const newCallPrimary = !askFeedback || state === 'sent';
 
   return (
-    <main className="bg-app photo-people min-h-dvh">
+    <main className="bg-app photo-participants min-h-dvh">
       <div className="pt-safe pb-safe mx-auto flex min-h-dvh w-full max-w-md flex-col px-5">
         <header className="animate-fade-up flex flex-col items-center pt-12 text-center">
           <Logo size="lg" />
