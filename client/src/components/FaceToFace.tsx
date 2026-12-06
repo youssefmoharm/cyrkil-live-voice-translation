@@ -427,7 +427,7 @@ export function FaceToFace() {
 
   if (stage === 'setup') {
     return (
-      <main className="bg-app min-h-dvh">
+      <main className="bg-app photo-face min-h-dvh">
         <div className="pt-safe pb-safe mx-auto flex min-h-dvh w-full max-w-md flex-col gap-5 px-5">
           <PageHeader title="Face-to-face" subtitle="One phone on the table, two languages" />
           <Callout icon={SmartphoneIcon}>
@@ -494,7 +494,7 @@ export function FaceToFace() {
 
   if (stage === 'consent') {
     return (
-      <main className="flex h-dvh flex-col bg-canvas">
+      <main className="bg-app photo-face flex h-dvh flex-col">
         {(['top', 'bottom'] as const).map((side) => (
           <section
             key={side}
@@ -530,7 +530,7 @@ export function FaceToFace() {
   }
 
   return (
-    <main className="flex h-dvh flex-col bg-canvas">
+    <main className="bg-app photo-face flex h-dvh flex-col">
       <div className="flex min-h-0 flex-1 flex-col bg-accent/[0.05]">
         <Half
           side="top"
