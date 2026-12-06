@@ -1,0 +1,40 @@
+# Render Blueprint: one always-on Node web service that serves the built
+# client, the API and the WebSocket signaling at /ws, over HTTPS.
+# Secrets are marked `sync: false`: Render asks for them in its dashboard
+# when you create the Blueprint, so no key is ever stored in this repo.
+services:
+  - type: web
+    name: cyrkil-live-voice-translation
+    runtime: node
+    # free sleeps after 15 min without visitors (first visit then takes ~1 min).
+    # Switch to starter in the dashboard to keep it awake for the live demo.
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.18.0
+      - key: AZURE_SPEECH_KEY
+        sync: false
+      - key: AZURE_SPEECH_REGION
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TRANSLATION_PROVIDER
+        value: groq
+      - key: METERED_DOMAIN
+        sync: false
+      - key: METERED_API_KEY
+        sync: false
+      - key: SPEECH_SILENCE_MS
+        value: '500'
+      - key: MIN_ASR_CONFIDENCE
+        value: '0.45'
