@@ -515,7 +515,7 @@ cyrkil-live-voice-translation/
 │   ├── src/
 │   │   ├── pipeline/      Translate an utterance, internal reviewer, number parsing, test sentences
 │   │   └── providers/     Groq, Gemini, Azure TTS, mock providers
-│   └── scripts/           check:sentences (runs the assignment sentences through the translator)
+│   └── scripts/           check:sentences (runs the assignment sentences through the translator), smoke (end-to-end test of a running server)
 ├── shared/            Types and messages shared by client and server
 ├── docs/
 │   ├── architecture.md
@@ -615,6 +615,8 @@ npm start                 # one server on $PORT serving the app, /api and /ws
 3. Both hear and see the AI-translation notice in their own language and tap **OK** (or refuse, which ends the call).
 
 **Tests:** `npm test` (unit and WebSocket tests for the reviewer, number parsing, ordering, consent and latency logging), `npm run typecheck`, `npm run lint`.
+
+**Smoke test of a running server:** with the server running (`npm start`), `npm run smoke -w server` drives the real HTTP API and the `/ws` call protocol like two phones: all 4 directions, consent, low confidence, room full, language clash, reconnect, summary, interpreter request, feedback and privacy. Pass a URL to test a deployed copy, e.g. `npm run smoke -w server -- https://your-app.onrender.com`, and `--grace` to also wait 31 s for a dropped phone.
 
 **Assignment test sentences:** every sentence from the assignment PDF is in `server/src/pipeline/assignment-sentences.ts`. `npm test` checks that the reviewer plays a correct translation of each and holds a wrong number or name. With `GROQ_API_KEY` or `GEMINI_API_KEY` set, `npm run check:sentences -- docs/testing/test-sentence-results.md` sends each sentence through the real translator in every required direction and writes the results table (translation, reviewer verdict, time).
 

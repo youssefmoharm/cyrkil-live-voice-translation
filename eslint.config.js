@@ -6,7 +6,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  globalIgnores(['**/dist', '**/coverage']),
+  globalIgnores(['**/dist', '**/coverage', 'mobile/www', 'mobile/android']),
   js.configs.recommended,
   tseslint.configs.recommended,
   {
@@ -15,7 +15,7 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['server/**/*.ts', '*.js'],
+    files: ['server/**/*.ts', '*.js', 'mobile/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
   // Last: turns off rules that would fight with Prettier's formatting.
