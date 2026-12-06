@@ -1,11 +1,32 @@
 import type { Participant } from '@cyrkil/shared';
-import { useState } from 'react';
-import { CallSession } from './call/session.ts';
-import { CallScreen } from './components/CallScreen.tsx';
-import { FaceToFace } from './components/FaceToFace.tsx';
-import { VoiceMessage } from './components/VoiceMessage.tsx';
-import { LAST_ROOM_KEY, PrivacyDashboard } from './components/PrivacyDashboard.tsx';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
+import type { CallSession } from './call/session.ts';
 import { Lobby } from './components/Lobby.tsx';
+import { LAST_ROOM_KEY } from './keys.ts';
+
+// Each screen is its own download, so the home page loads only what it shows.
+const CallScreen = lazy(() =>
+  import('./components/CallScreen.tsx').then((m) => ({ default: m.CallScreen })),
+);
+const FaceToFace = lazy(() =>
+  import('./components/FaceToFace.tsx').then((m) => ({ default: m.FaceToFace })),
+);
+const VoiceMessage = lazy(() =>
+  import('./components/VoiceMessage.tsx').then((m) => ({ default: m.VoiceMessage })),
+);
+const PrivacyDashboard = lazy(() =>
+  import('./components/PrivacyDashboard.tsx').then((m) => ({ default: m.PrivacyDashboard })),
+);
+
+function Screen({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={<main className="bg-app min-h-dvh" aria-busy="true" aria-label="Loading" />}
+    >
+      {children}
+    </Suspense>
+  );
+}
 
 function roomFromUrl(): string | null {
   const room = new URLSearchParams(location.search).get('room');
@@ -43,13 +64,34 @@ export function App() {
     }
     if (!invitedRoom) history.replaceState(null, '', `?room=${roomId}`);
     localStorage.setItem(LAST_ROOM_KEY, roomId); // for the privacy dashboard
+    const { CallSession } = await import('./call/session.ts');
     setSession(new CallSession(roomId, participant, stream));
   }
 
-  if (session) return <CallScreen session={session} />;
+  if (session)
+    return (
+      <Screen>
+        <CallScreen session={session} />
+      </Screen>
+    );
   const mode = new URLSearchParams(location.search).get('mode');
-  if (mode === 'face') return <FaceToFace />;
-  if (mode === 'voice') return <VoiceMessage />;
-  if (mode === 'privacy') return <PrivacyDashboard />;
+  if (mode === 'face')
+    return (
+      <Screen>
+        <FaceToFace />
+      </Screen>
+    );
+  if (mode === 'voice')
+    return (
+      <Screen>
+        <VoiceMessage />
+      </Screen>
+    );
+  if (mode === 'privacy')
+    return (
+      <Screen>
+        <PrivacyDashboard />
+      </Screen>
+    );
   return <Lobby invited={invitedRoom !== null} error={error} onStart={start} />;
 }

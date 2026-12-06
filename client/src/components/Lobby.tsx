@@ -353,25 +353,53 @@ function Photo(props: {
   );
 }
 
-/** Real situations CYRKIL handles today, each tied to a feature that exists. */
-const USES = [
+/** The face-to-face screen in miniature: the top half faces the other person. */
+function FaceToFacePreview() {
+  return (
+    <div
+      role="img"
+      aria-label="Example of the face-to-face screen: one phone between two people, the top half turned to face the person across the table."
+      className="relative flex aspect-video flex-col justify-between border-b border-line bg-raised/60 p-4 lg:aspect-[3/2]"
+    >
+      <Badge className="absolute top-3 right-3">Example</Badge>
+      <span className="max-w-[70%] rotate-180 self-start rounded-2xl rounded-br-md border border-line bg-surface px-3 py-2 text-[13px] leading-snug">
+        Hello, where is the station?
+      </span>
+      <div className="flex items-center gap-2 text-[11px] font-medium text-subtle">
+        <span className="h-px flex-1 bg-line" />
+        <LanguagePair from="ar-EG" to="en-US" label="Arabic and English" />
+        <span className="h-px flex-1 bg-line" />
+      </div>
+      <span
+        className="max-w-[70%] self-end rounded-2xl rounded-br-md border border-accent/30 bg-accent/[0.14] px-3 py-2 text-[13px] leading-snug"
+        dir="rtl"
+        lang="ar-EG"
+      >
+        أهلا، فين المحطة؟
+      </span>
+    </div>
+  );
+}
+
+/** The three ways to use CYRKIL, each with what it is for. */
+const WAYS = [
   {
     photo: 'cyrkil-voice-translation',
     position: 'object-[50%_25%]',
-    alt: 'A woman wearing headphones talks and gestures during an online conversation.',
-    title: 'Speak at your own pace',
+    alt: 'A woman wearing headphones talks and gestures during an online video call.',
+    title: 'Video calls',
     detail:
-      'Talk the way you normally do. Each sentence is translated and spoken to the other person, and can keep your tone.',
+      'Share a link. Each of you speaks naturally, hears the other in your own language and sees captions with the original underneath.',
     link: null,
   },
   {
-    photo: 'cyrkil-video-call',
-    position: 'object-center',
-    alt: 'Two people at a desk on a video call with a man shown on their laptop.',
-    title: 'Appointments and customer service',
+    photo: null,
+    position: '',
+    alt: '',
+    title: 'Face to face',
     detail:
-      'Under More options, choose a medical, admin or customer service call: translations are clearly marked and a human interpreter is one tap away.',
-    link: null,
+      'One phone on the table between two people. Each person taps their half to speak, and the translation appears turned towards the other.',
+    link: { href: '/?mode=face', label: 'Start face to face' },
   },
   {
     photo: 'cyrkil-voice-messaging',
@@ -379,31 +407,42 @@ const USES = [
     alt: 'A man in headphones and a winter hat speaks into his phone on a city street.',
     title: 'Voice messages',
     detail:
-      'Record or upload a message and get it back as translated text and speech, ready to send on.',
+      'Record or upload a message, such as a WhatsApp voice note, and get it back as translated text and speech.',
     link: { href: '/?mode=voice', label: 'Translate a voice message' },
   },
 ] as const;
 
-function UseCases() {
+const BUILT_FOR = [
+  'Family abroad',
+  'Travel',
+  'Medical and admin appointments',
+  'Customer service',
+  'Remote work',
+] as const;
+
+function WaysToTalk() {
   return (
-    <section aria-labelledby="uses-title" className="mt-14 lg:col-span-2 lg:mt-20">
-      <h2 id="uses-title" className="text-xl font-semibold tracking-tight text-balance lg:text-2xl">
-        Made for the conversations that matter
+    <section aria-labelledby="ways-title" className="mt-14 lg:col-span-2 lg:mt-20">
+      <h2 id="ways-title" className="text-xl font-semibold tracking-tight text-balance lg:text-2xl">
+        Three ways to talk
       </h2>
       <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-muted">
-        Calls with family, appointments, customer service and voice notes, each in your own
-        language.
+        On a call, across a table, or by voice message. Always in your own language.
       </p>
       <ul className="mt-6 grid gap-4 lg:grid-cols-3 lg:gap-6">
-        {USES.map((u) => (
+        {WAYS.map((u) => (
           <li key={u.title} className={cx(card, 'flex flex-col overflow-hidden')}>
-            <Photo
-              name={u.photo}
-              alt={u.alt}
-              height960={640}
-              sizes="(min-width: 1024px) 304px, (min-width: 448px) 408px, 100vw"
-              className={cx('aspect-video border-b border-line lg:aspect-[3/2]', u.position)}
-            />
+            {u.photo ? (
+              <Photo
+                name={u.photo}
+                alt={u.alt}
+                height960={640}
+                sizes="(min-width: 1024px) 304px, (min-width: 448px) 408px, 100vw"
+                className={cx('aspect-video border-b border-line lg:aspect-[3/2]', u.position)}
+              />
+            ) : (
+              <FaceToFacePreview />
+            )}
             <div className="flex flex-1 flex-col gap-1.5 p-4 lg:p-5">
               <h3 className="text-[15px] font-medium">{u.title}</h3>
               <p className="text-sm leading-relaxed text-muted">{u.detail}</p>
@@ -420,7 +459,137 @@ function UseCases() {
           </li>
         ))}
       </ul>
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-[13px] text-subtle">Built for</span>
+        {BUILT_FOR.map((b) => (
+          <span
+            key={b}
+            className="rounded-full border border-line bg-surface/80 px-3 py-1 text-[13px] text-muted"
+          >
+            {b}
+          </span>
+        ))}
+      </div>
     </section>
+  );
+}
+
+/** Only what the server actually does; the privacy dashboard shows it per call. */
+const PRIVACY = [
+  [
+    'Your voice is not recorded',
+    'Speech is streamed to Azure for recognition and the translated voice. CYRKIL never saves the audio.',
+  ],
+  [
+    'Video goes phone to phone',
+    'The picture travels directly between the two browsers (WebRTC), not through our server.',
+  ],
+  [
+    'Words are deleted when the call ends',
+    'Only the last few sentences are kept in memory during the call, never written to disk or logs.',
+  ],
+  ['No account', 'Nothing to sign up for. Your settings stay in this browser.'],
+] as const;
+
+function PrivacySection() {
+  return (
+    <section
+      aria-labelledby="privacy-title"
+      className="mt-14 rounded-2xl border border-line bg-surface/80 p-5 lg:col-span-2 lg:mt-20 lg:p-8"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2
+            id="privacy-title"
+            className="flex items-center gap-2 text-xl font-semibold tracking-tight lg:text-2xl"
+          >
+            <ShieldIcon className="h-5 w-5 text-accent-text" />
+            Private by design
+          </h2>
+          <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-muted">
+            What happens to your voice, video and words.
+          </p>
+        </div>
+        <a
+          href="/?mode=privacy"
+          className="inline-flex min-h-10 items-center gap-1 text-sm font-medium text-accent-text hover:underline"
+        >
+          Open the privacy dashboard
+          <ChevronRightIcon className="h-3.5 w-3.5" />
+        </a>
+      </div>
+      <ul className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+        {PRIVACY.map(([title, detail]) => (
+          <li key={title} className="flex gap-3">
+            <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-ok-text" />
+            <span className="text-sm leading-relaxed">
+              <span className="block font-medium">{title}</span>
+              <span className="text-muted">{detail}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Last prompt on the page: back to the language choice at the top. */
+function FinalCta() {
+  function toSettings() {
+    const chosen = document.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
+    chosen?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    chosen?.focus({ preventScroll: true });
+  }
+  return (
+    <section
+      aria-labelledby="cta-title"
+      className="mt-14 flex flex-col items-start gap-4 lg:col-span-2 lg:mt-20 lg:flex-row lg:items-center lg:justify-between"
+    >
+      <div>
+        <h2 id="cta-title" className="text-xl font-semibold tracking-tight lg:text-2xl">
+          Ready when you are
+        </h2>
+        <p className="mt-1.5 text-[15px] text-muted">
+          Choose your language and share the link. It takes a few seconds.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" size="lg" onClick={toSettings}>
+          Start a call
+        </Button>
+        <a
+          href="/?mode=face"
+          className="inline-flex h-12 items-center rounded-xl border border-line-strong px-5 text-[15px] font-medium transition-colors hover:bg-raised"
+        >
+          Face to face
+        </a>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="mt-14 flex flex-col gap-5 border-t border-line pt-8 lg:col-span-2 lg:mt-20 lg:flex-row lg:items-start lg:justify-between">
+      <div className="flex flex-col gap-2">
+        <Wordmark />
+        <p className="text-[13px] text-subtle">Egyptian Arabic · English · French</p>
+      </div>
+      <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted">
+        <a className="inline-flex min-h-10 items-center hover:text-fg" href="/">
+          Video call
+        </a>
+        <a className="inline-flex min-h-10 items-center hover:text-fg" href="/?mode=face">
+          Face to face
+        </a>
+        <a className="inline-flex min-h-10 items-center hover:text-fg" href="/?mode=voice">
+          Voice message
+        </a>
+        <a className="inline-flex min-h-10 items-center hover:text-fg" href="/?mode=privacy">
+          Privacy dashboard
+        </a>
+      </nav>
+    </footer>
   );
 }
 
@@ -799,11 +968,15 @@ export function Lobby(props: {
             </div>
           )}
 
-          {!props.invited && <UseCases />}
+          {!props.invited && <WaysToTalk />}
+          {!props.invited && <PrivacySection />}
+          {!props.invited && <FinalCta />}
 
-          <div className="mt-8 lg:col-start-1 lg:mt-12">
+          <div className="mt-10 lg:col-span-2 lg:mt-14">
             <EmergencyNotice />
           </div>
+
+          <Footer />
         </div>
       </div>
     </main>

@@ -13,7 +13,8 @@ interface ServerView {
   feedbackOnDisk: boolean;
 }
 
-export const LAST_ROOM_KEY = 'cyrkil-last-room';
+import { LAST_ROOM_KEY } from '../keys.ts';
+export { LAST_ROOM_KEY };
 
 type Status = 'never' | 'deleted' | 'memory' | 'kept';
 const BADGE: Record<Status, { text: string; tone: Tone; icon: ReactNode }> = {
