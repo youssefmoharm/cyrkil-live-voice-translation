@@ -1,5 +1,6 @@
 import { NOT_FOR_EMERGENCIES, type Language } from '@cyrkil/shared';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { Flag } from './flags.tsx';
 import { AlertIcon, ArrowLeftIcon, CheckIcon, InfoIcon, ShieldIcon, SwapIcon } from './icons.tsx';
 
 /** Joins class names, skipping empty ones. */
@@ -298,19 +299,23 @@ export function PageHeader(props: { title: string; subtitle?: string; backHref?:
   );
 }
 
-/** Two-letter language mark (AR, EN, FR), used instead of flags. */
+/** Flag tile for a language: Egypt, USA or France. */
 export function LanguageMark({ code, active }: { code: Language; active?: boolean }) {
   return (
     <span
       aria-hidden="true"
       className={cx(
-        'grid h-10 w-10 shrink-0 place-items-center rounded-lg border text-xs font-semibold tracking-wide transition-colors',
-        active
-          ? 'border-accent/50 bg-accent/20 text-accent-text'
-          : 'border-line bg-raised text-muted',
+        'grid h-10 w-10 shrink-0 place-items-center rounded-lg border transition-colors',
+        active ? 'border-accent/50 bg-accent/20' : 'border-line bg-raised',
       )}
     >
-      {languageCode(code)}
+      <Flag
+        code={code}
+        className={cx(
+          'h-[22px] w-[30px] rounded-[3px] ring-1 ring-black/20 transition-opacity',
+          !active && 'opacity-90',
+        )}
+      />
     </span>
   );
 }
