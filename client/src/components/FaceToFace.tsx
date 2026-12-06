@@ -1,5 +1,5 @@
 import {
-  AI_DISCLOSURE,
+  FACE_TO_FACE_DISCLOSURE,
   AUTOMATIC_TRANSLATION_NOTE,
   isSupportedDirection,
   LANGUAGE_LABELS,
@@ -507,8 +507,12 @@ export function FaceToFace() {
               <p className="mb-2 text-xs font-medium text-accent-text">
                 {LANGUAGE_LABELS[people[side].language]}
               </p>
-              <p className="text-lg leading-snug" dir="auto">
-                {AI_DISCLOSURE[people[side].language]}
+              <p
+                className="text-lg leading-snug"
+                dir={people[side].language === 'ar-EG' ? 'rtl' : 'ltr'}
+                lang={people[side].language}
+              >
+                {FACE_TO_FACE_DISCLOSURE[people[side].language]}
               </p>
             </div>
           </section>

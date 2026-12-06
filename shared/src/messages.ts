@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FormalitySchema, GenderSchema, LanguageSchema } from './languages.ts';
+import { FormalitySchema, GenderSchema, type Language, LanguageSchema } from './languages.ts';
 
 // Localised strings that the server and client both need (consent prompt,
 // "please repeat", and the automatic-translation note).
@@ -169,6 +169,10 @@ export type SummaryState = 'off' | 'asked-by-me' | 'asked-by-peer' | 'on' | 'dec
 export type ServerMessage =
   | { type: 'joined'; roomId: string; peer: Participant | null }
   | { type: 'room-full' }
+  // The person already in the room speaks a language this one cannot be
+  // translated to or from (the same language, or English <-> French).
+  // Nobody is seated: they can pick another language and join again.
+  | { type: 'language-clash'; peerLanguage: Language }
   | { type: 'peer-joined'; peer: Participant }
   | { type: 'peer-left'; reason: 'left' | 'refused' | 'disconnected' }
   | { type: 'peer-consent'; accepted: boolean }

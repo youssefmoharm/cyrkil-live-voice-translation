@@ -1,4 +1,4 @@
-import type { Participant } from '@cyrkil/shared';
+import { LANGUAGE_LABELS, type Participant } from '@cyrkil/shared';
 import { useState } from 'react';
 import { CallSession } from './call/session.ts';
 import { CallScreen } from './components/CallScreen.tsx';
@@ -43,7 +43,15 @@ export function App() {
     }
     if (!invitedRoom) history.replaceState(null, '', `?room=${roomId}`);
     localStorage.setItem(LAST_ROOM_KEY, roomId); // for the privacy dashboard
-    setSession(new CallSession(roomId, participant, stream));
+    setSession(
+      new CallSession(roomId, participant, stream, (peerLanguage) => {
+        // Back to the lobby, which now knows the other person's language.
+        setSession(null);
+        setError(
+          `The other person speaks ${LANGUAGE_LABELS[peerLanguage]}. Choose a different language to join.`,
+        );
+      }),
+    );
   }
 
   if (session) return <CallScreen session={session} />;
@@ -51,5 +59,5 @@ export function App() {
   if (mode === 'face') return <FaceToFace />;
   if (mode === 'voice') return <VoiceMessage />;
   if (mode === 'privacy') return <PrivacyDashboard />;
-  return <Lobby invited={invitedRoom !== null} error={error} onStart={start} />;
+  return <Lobby invitedRoom={invitedRoom} error={error} onStart={start} />;
 }

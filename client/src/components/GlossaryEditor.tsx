@@ -105,7 +105,7 @@ export function GlossaryEditor(props: {
             dir="auto"
             placeholder="Name or term, e.g. Moharram"
             aria-label="Glossary term"
-            className={cx(inputClass, 'flex-1')}
+            className={cx(inputClass, 'w-full sm:flex-1')}
           />
           <input
             value={translation}
@@ -114,7 +114,7 @@ export function GlossaryEditor(props: {
             dir="auto"
             placeholder="Say it as (optional)"
             aria-label="Fixed translation (optional)"
-            className={cx(inputClass, 'flex-1')}
+            className={cx(inputClass, 'w-full sm:flex-1')}
           />
         </div>
         <Button type="submit" size="sm" disabled={!term.trim() || full} className="self-start">

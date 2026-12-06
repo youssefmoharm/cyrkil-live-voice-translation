@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS } from '@cyrkil/shared';
+import { CALL_CARD_TEXT, LANGUAGE_LABELS } from '@cyrkil/shared';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CallSession, CallState } from '../call/session.ts';
 import { Captions } from './Captions.tsx';
@@ -27,6 +27,7 @@ import { SummaryPanel } from './SummaryPanel.tsx';
 import {
   Badge,
   Button,
+  buttonClass,
   Callout,
   card,
   cx,
@@ -90,18 +91,15 @@ const INVITE_STEPS = [
   'The call starts when you both accept',
 ] as const;
 
+const INVITE_TEXT = 'Join my translated video call on CYRKIL:';
+
 function ShareLink() {
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
   const url = location.href;
   const code = new URLSearchParams(location.search).get('room');
   const canShare = typeof navigator.share === 'function';
-  async function share() {
-    if (navigator.share) {
-      await navigator
-        .share({ title: 'CYRKIL call', text: 'Join my translated video call', url })
-        .catch(() => undefined);
-      return;
-    }
+  const whatsapp = `https://wa.me/?text=${encodeURIComponent(`${INVITE_TEXT} ${url}`)}`;
+  async function copy() {
     try {
       await navigator.clipboard.writeText(url);
       setCopied('yes');
@@ -109,6 +107,9 @@ function ShareLink() {
       setCopied('failed');
     }
     setTimeout(() => setCopied(null), 2500);
+  }
+  async function share() {
+    await navigator.share({ title: 'CYRKIL call', text: INVITE_TEXT, url }).catch(() => undefined);
   }
   return (
     <section
@@ -133,24 +134,36 @@ function ShareLink() {
       <code className="truncate rounded-lg border border-line bg-canvas px-3 py-2.5 font-mono text-xs text-muted">
         {url}
       </code>
-      <Button variant="primary" onClick={share} className="w-full">
-        {copied === 'yes' ? (
-          <>
-            <CheckIcon className="h-4 w-4" />
-            Link copied
-          </>
-        ) : canShare ? (
-          <>
+      <a
+        href={whatsapp}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={cx(buttonClass('primary'), 'w-full')}
+      >
+        <ShareIcon className="h-4 w-4" />
+        Send on WhatsApp
+      </a>
+      <div className="flex gap-2">
+        {canShare && (
+          <Button className="flex-1" onClick={share}>
             <ShareIcon className="h-4 w-4" />
-            Share link
-          </>
-        ) : (
-          <>
-            <CopyIcon className="h-4 w-4" />
-            Copy link
-          </>
+            Share…
+          </Button>
         )}
-      </Button>
+        <Button className="flex-1" onClick={copy}>
+          {copied === 'yes' ? (
+            <>
+              <CheckIcon className="h-4 w-4" />
+              Link copied
+            </>
+          ) : (
+            <>
+              <CopyIcon className="h-4 w-4" />
+              Copy link
+            </>
+          )}
+        </Button>
+      </div>
       {copied === 'failed' && (
         <p role="alert" className="text-[13px] text-danger-text">
           Couldn't copy automatically. Select the link above and copy it.
@@ -486,29 +499,33 @@ export function CallScreen({ session }: { session: CallSession }) {
           <SummaryPanel s={s} session={session} />
           {s.phase === 'waiting' && <ShareLink />}
           {s.phase === 'consent' && s.disclosure && (
+            // Laid out in this person's own language: right to left for Arabic.
             <section
               aria-labelledby="consent-title"
               className="animate-fade-up mb-3 flex flex-col gap-4 rounded-2xl border border-accent/40 bg-accent/10 p-5"
-              dir="auto"
+              dir={session.language === 'ar-EG' ? 'rtl' : 'ltr'}
+              lang={session.language}
             >
               <p
                 id="consent-title"
                 className="flex items-center gap-2 text-[13px] font-semibold text-accent-text"
               >
                 <LanguagesIcon className="h-4 w-4" />
-                AI translation
+                {CALL_CARD_TEXT[session.language].aiTranslation}
               </p>
-              <p className="text-lg leading-snug">{s.disclosure}</p>
+              <p className="text-lg leading-snug" dir="auto">
+                {s.disclosure}
+              </p>
               <div className="flex flex-col gap-2 min-[400px]:flex-row">
                 <Button
                   variant="primary"
                   className="flex-1"
                   onClick={() => session.answerConsent(true)}
                 >
-                  OK · موافق · D'accord
+                  {CALL_CARD_TEXT[session.language].accept}
                 </Button>
                 <Button className="flex-1" onClick={() => session.answerConsent(false)}>
-                  Refuse · رفض · Refuser
+                  {CALL_CARD_TEXT[session.language].refuse}
                 </Button>
               </div>
             </section>
