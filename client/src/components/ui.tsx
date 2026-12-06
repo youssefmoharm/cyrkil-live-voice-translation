@@ -1,14 +1,6 @@
 import { NOT_FOR_EMERGENCIES, type Language } from '@cyrkil/shared';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import {
-  AlertIcon,
-  ArrowLeftIcon,
-  AudioLinesIcon,
-  CheckIcon,
-  InfoIcon,
-  ShieldIcon,
-  SwapIcon,
-} from './icons.tsx';
+import { AlertIcon, ArrowLeftIcon, CheckIcon, InfoIcon, ShieldIcon, SwapIcon } from './icons.tsx';
 
 /** Joins class names, skipping empty ones. */
 export function cx(...parts: (string | false | null | undefined)[]): string {
@@ -255,17 +247,21 @@ export const inputClass =
 
 // ── Brand and page chrome ───────────────────────────────────────────────
 
+/** The CYRKIL mark: a voice inside a circle of two halves, one per speaker. Same artwork as /favicon.svg. */
 export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
   return (
-    <span
+    <svg
       aria-hidden="true"
-      className={cx(
-        'grid shrink-0 place-items-center bg-accent text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]',
-        size === 'lg' ? 'h-14 w-14 rounded-2xl' : 'h-9 w-9 rounded-[10px]',
-      )}
+      viewBox="0 0 64 64"
+      className={cx('shrink-0', size === 'lg' ? 'h-14 w-14' : 'h-9 w-9')}
     >
-      <AudioLinesIcon className={size === 'lg' ? 'h-7 w-7' : 'h-[18px] w-[18px]'} />
-    </span>
+      <rect width="64" height="64" rx="15" fill="#0f766e" />
+      <g fill="none" strokeLinecap="round">
+        <path d="M14.78 23.97A19 19 0 0 1 49.22 23.97" stroke="#fff" strokeWidth="4.5" />
+        <path d="M49.22 40.03A19 19 0 0 1 14.78 40.03" stroke="#7fe3d5" strokeWidth="4.5" />
+        <path d="M23 29V35M27.5 25V39M32 21V43M36.5 25V39M41 29V35" stroke="#fff" strokeWidth="3" />
+      </g>
+    </svg>
   );
 }
 
