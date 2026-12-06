@@ -217,6 +217,104 @@ function ExampleConversation() {
   );
 }
 
+/**
+ * A photo from /public/images, in two widths. Width and height are set so the
+ * layout does not jump while it loads; the box ratio comes from `className`.
+ */
+function Photo(props: {
+  name: string;
+  alt: string;
+  height960: number;
+  sizes: string;
+  className?: string;
+}) {
+  const base = `/images/${props.name}`;
+  return (
+    <img
+      src={`${base}-960.webp`}
+      srcSet={`${base}-480.webp 480w, ${base}-960.webp 960w`}
+      sizes={props.sizes}
+      width={960}
+      height={props.height960}
+      alt={props.alt}
+      loading="lazy"
+      decoding="async"
+      className={cx('block w-full bg-raised object-cover', props.className)}
+    />
+  );
+}
+
+/** Real situations CYRKIL handles today, each tied to a feature that exists. */
+const USES = [
+  {
+    photo: 'cyrkil-voice-translation',
+    position: 'object-[50%_25%]',
+    alt: 'A woman wearing headphones talks and gestures during an online conversation.',
+    title: 'Speak at your own pace',
+    detail:
+      'Talk the way you normally do. Each sentence is translated and spoken to the other person, and can keep your tone.',
+    link: null,
+  },
+  {
+    photo: 'cyrkil-video-call',
+    position: 'object-center',
+    alt: 'Two people at a desk on a video call with a man shown on their laptop.',
+    title: 'Appointments and customer service',
+    detail:
+      'Under More options, choose a medical, admin or customer service call: translations are clearly marked and a human interpreter is one tap away.',
+    link: null,
+  },
+  {
+    photo: 'cyrkil-voice-messaging',
+    position: 'object-center',
+    alt: 'A man in headphones and a winter hat speaks into his phone on a city street.',
+    title: 'Voice messages',
+    detail:
+      'Record or upload a message and get it back as translated text and speech, ready to send on.',
+    link: { href: '/?mode=voice', label: 'Translate a voice message' },
+  },
+] as const;
+
+function UseCases() {
+  return (
+    <section aria-labelledby="uses-title" className="mt-14 lg:col-span-2 lg:mt-20">
+      <h2 id="uses-title" className="text-xl font-semibold tracking-tight text-balance lg:text-2xl">
+        Made for the conversations that matter
+      </h2>
+      <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-muted">
+        Calls with family, appointments, customer service and voice notes, each in your own
+        language.
+      </p>
+      <ul className="mt-6 grid gap-4 lg:grid-cols-3 lg:gap-6">
+        {USES.map((u) => (
+          <li key={u.title} className={cx(card, 'flex flex-col overflow-hidden')}>
+            <Photo
+              name={u.photo}
+              alt={u.alt}
+              height960={640}
+              sizes="(min-width: 1024px) 304px, (min-width: 448px) 408px, 100vw"
+              className={cx('aspect-video border-b border-line lg:aspect-[3/2]', u.position)}
+            />
+            <div className="flex flex-1 flex-col gap-1.5 p-4 lg:p-5">
+              <h3 className="text-[15px] font-medium">{u.title}</h3>
+              <p className="text-sm leading-relaxed text-muted">{u.detail}</p>
+              {u.link && (
+                <a
+                  href={u.link.href}
+                  className="mt-auto inline-flex min-h-10 items-center gap-1 self-start text-sm font-medium text-accent-text hover:underline"
+                >
+                  {u.link.label}
+                  <ChevronRightIcon className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const STEPS = [
   ['Choose your language', 'Egyptian Arabic, English or French.'],
   ['Share the link', 'The other person opens it on their phone and picks their own language.'],
@@ -557,9 +655,16 @@ export function Lobby(props: {
           </section>
 
           {/* Everything secondary: left column on large screens */}
-          <div className="mt-10 flex flex-col gap-8 lg:col-start-1 lg:row-start-2 lg:mt-12">
-            {!props.invited && (
+          {!props.invited && (
+            <div className="mt-10 flex flex-col gap-8 lg:col-start-1 lg:row-start-2 lg:mt-12">
               <section aria-labelledby="how-title">
+                <Photo
+                  name="cyrkil-business-meeting"
+                  alt="Seen over someone's shoulder: a laptop showing a video call between two people."
+                  height960={540}
+                  sizes="(min-width: 1024px) 476px, (min-width: 448px) 408px, 100vw"
+                  className="mb-5 aspect-video rounded-xl border border-line"
+                />
                 <h2 id="how-title" className="mb-3 text-[13px] font-medium text-muted">
                   How it works
                 </h2>
@@ -577,12 +682,16 @@ export function Lobby(props: {
                   ))}
                 </ol>
               </section>
-            )}
 
-            {!props.invited && <ExampleConversation />}
+              <ExampleConversation />
 
-            {!props.invited && <JoinWithCode />}
+              <JoinWithCode />
+            </div>
+          )}
 
+          {!props.invited && <UseCases />}
+
+          <div className="mt-8 lg:col-start-1 lg:mt-12">
             <EmergencyNotice />
           </div>
         </div>
