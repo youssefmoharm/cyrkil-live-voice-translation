@@ -13,7 +13,8 @@ interface ServerView {
   feedbackOnDisk: boolean;
 }
 
-export const LAST_ROOM_KEY = 'cyrkil-last-room';
+import { LAST_ROOM_KEY } from '../keys.ts';
+export { LAST_ROOM_KEY };
 
 type Status = 'never' | 'deleted' | 'memory' | 'kept';
 const BADGE: Record<Status, { text: string; tone: Tone; icon: ReactNode }> = {
@@ -129,7 +130,7 @@ export function PrivacyDashboard() {
 
   const s = server;
   return (
-    <main className="bg-app min-h-dvh">
+    <main className="bg-app photo-participants min-h-dvh">
       <div className="pt-safe pb-safe mx-auto flex min-h-dvh w-full max-w-md flex-col gap-6 px-5 pb-8 md:max-w-xl">
         <PageHeader title="Privacy dashboard" subtitle="What was kept, and what was deleted" />
 

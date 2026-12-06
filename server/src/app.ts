@@ -473,7 +473,20 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
   // In production the server also serves the built client, so one HTTPS link is enough.
   const dist = config.clientDist ? resolve(config.clientDist) : null;
   if (dist && existsSync(dist)) {
-    await app.register(fastifyStatic, { root: dist });
+    await app.register(fastifyStatic, {
+      root: dist,
+      // Built files carry a content hash in their name, so they never change:
+      // cache them for a year. Photos for a week. The page itself is always
+      // rechecked so a new deploy is picked up straight away.
+      cacheControl: false,
+      setHeaders(reply, path) {
+        const file = path.replace(/\\/g, '/');
+        if (file.includes('/assets/'))
+          reply.header('cache-control', 'public, max-age=31536000, immutable');
+        else if (file.includes('/images/')) reply.header('cache-control', 'public, max-age=604800');
+        else if (file.endsWith('.html')) reply.header('cache-control', 'no-cache');
+      },
+    });
     app.setNotFoundHandler((req, reply) => {
       if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');
       return reply.code(404).send({ error: 'Not found' });

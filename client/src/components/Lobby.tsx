@@ -180,6 +180,115 @@ function ModeTiles() {
   );
 }
 
+/**
+ * Faces that float above the headline, each tagged with the language that
+ * person speaks: a picture of the product's idea, not real participants.
+ */
+const BUBBLES = [
+  {
+    n: 1,
+    lang: 'AR',
+    left: '0%',
+    top: 22,
+    size: 'h-24 w-24 lg:h-30 lg:w-30',
+    dur: 9,
+    delay: 0,
+    speaking: true,
+  },
+  {
+    n: 2,
+    lang: 'EN',
+    left: '30%',
+    top: 0,
+    size: 'h-14 w-14 lg:h-17 lg:w-17',
+    dur: 11,
+    delay: -3,
+    speaking: false,
+  },
+  {
+    n: 3,
+    lang: 'FR',
+    left: '46%',
+    top: 66,
+    size: 'h-18 w-18 lg:h-22 lg:w-22',
+    dur: 10,
+    delay: -6,
+    speaking: false,
+  },
+  {
+    n: 4,
+    lang: 'AR',
+    left: '66%',
+    top: 6,
+    size: 'h-16 w-16 lg:h-20 lg:w-20',
+    dur: 12,
+    delay: -2,
+    speaking: false,
+  },
+  {
+    n: 5,
+    lang: 'EN',
+    left: '83%',
+    top: 80,
+    size: 'h-13 w-13 lg:h-15 lg:w-15',
+    dur: 8,
+    delay: -5,
+    speaking: false,
+  },
+  {
+    n: 6,
+    lang: 'FR',
+    left: '88%',
+    top: 0,
+    size: 'h-10 w-10 lg:h-12 lg:w-12',
+    dur: 13,
+    delay: -8,
+    speaking: false,
+  },
+] as const;
+
+function FaceBubbles() {
+  return (
+    <div aria-hidden="true" className="relative mb-6 h-36 lg:mb-8 lg:h-44">
+      {BUBBLES.map((b) => (
+        <div
+          key={b.n}
+          className="animate-drift absolute"
+          style={{
+            left: b.left,
+            top: b.top,
+            animationDuration: `${b.dur}s`,
+            animationDelay: `${b.delay}s`,
+          }}
+        >
+          <div
+            className={cx(
+              'rounded-full',
+              b.speaking ? 'listening-ring text-accent-text' : 'text-line-strong',
+            )}
+          >
+            <img
+              src={`/images/faces/face-${b.n}.webp`}
+              alt=""
+              width={192}
+              height={192}
+              decoding="async"
+              className={cx(
+                'block rounded-full border-2 object-cover shadow-lg shadow-black/40',
+                b.speaking ? 'border-accent-text' : 'border-white/25',
+                b.size,
+              )}
+            />
+          </div>
+          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border border-line-strong bg-canvas/90 px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted">
+            {b.lang}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Facts about the product that hold for every call. */
 const TRUST = ['Works in the browser', 'No account needed', 'Live captions for both'] as const;
 
@@ -214,6 +323,273 @@ function ExampleConversation() {
         </li>
       </ol>
     </section>
+  );
+}
+
+/**
+ * A photo from /public/images, in two widths. Width and height are set so the
+ * layout does not jump while it loads; the box ratio comes from `className`.
+ */
+function Photo(props: {
+  name: string;
+  alt: string;
+  height960: number;
+  sizes: string;
+  className?: string;
+}) {
+  const base = `/images/${props.name}`;
+  return (
+    <img
+      src={`${base}-960.webp`}
+      srcSet={`${base}-480.webp 480w, ${base}-960.webp 960w`}
+      sizes={props.sizes}
+      width={960}
+      height={props.height960}
+      alt={props.alt}
+      loading="lazy"
+      decoding="async"
+      className={cx('block w-full bg-raised object-cover', props.className)}
+    />
+  );
+}
+
+/** The face-to-face screen in miniature: the top half faces the other person. */
+function FaceToFacePreview() {
+  return (
+    <div
+      role="img"
+      aria-label="Example of the face-to-face screen: one phone between two people, the top half turned to face the person across the table."
+      className="relative flex aspect-video flex-col justify-between border-b border-line bg-raised/60 p-4 lg:aspect-[3/2]"
+    >
+      <Badge className="absolute top-3 right-3">Example</Badge>
+      <span className="max-w-[70%] rotate-180 self-start rounded-2xl rounded-br-md border border-line bg-surface px-3 py-2 text-[13px] leading-snug">
+        Hello, where is the station?
+      </span>
+      <div className="flex items-center gap-2 text-[11px] font-medium text-subtle">
+        <span className="h-px flex-1 bg-line" />
+        <LanguagePair from="ar-EG" to="en-US" label="Arabic and English" />
+        <span className="h-px flex-1 bg-line" />
+      </div>
+      <span
+        className="max-w-[70%] self-end rounded-2xl rounded-br-md border border-accent/30 bg-accent/[0.14] px-3 py-2 text-[13px] leading-snug"
+        dir="rtl"
+        lang="ar-EG"
+      >
+        أهلا، فين المحطة؟
+      </span>
+    </div>
+  );
+}
+
+/** The three ways to use CYRKIL, each with what it is for. */
+const WAYS = [
+  {
+    photo: 'cyrkil-voice-translation',
+    position: 'object-[50%_25%]',
+    alt: 'A woman wearing headphones talks and gestures during an online video call.',
+    title: 'Video calls',
+    detail:
+      'Share a link. Each of you speaks naturally, hears the other in your own language and sees captions with the original underneath.',
+    link: null,
+  },
+  {
+    photo: null,
+    position: '',
+    alt: '',
+    title: 'Face to face',
+    detail:
+      'One phone on the table between two people. Each person taps their half to speak, and the translation appears turned towards the other.',
+    link: { href: '/?mode=face', label: 'Start face to face' },
+  },
+  {
+    photo: 'cyrkil-voice-messaging',
+    position: 'object-center',
+    alt: 'A man in headphones and a winter hat speaks into his phone on a city street.',
+    title: 'Voice messages',
+    detail:
+      'Record or upload a message, such as a WhatsApp voice note, and get it back as translated text and speech.',
+    link: { href: '/?mode=voice', label: 'Translate a voice message' },
+  },
+] as const;
+
+const BUILT_FOR = [
+  'Family abroad',
+  'Travel',
+  'Medical and admin appointments',
+  'Customer service',
+  'Remote work',
+] as const;
+
+function WaysToTalk() {
+  return (
+    <section aria-labelledby="ways-title" className="mt-14 lg:col-span-2 lg:mt-20">
+      <h2 id="ways-title" className="text-xl font-semibold tracking-tight text-balance lg:text-2xl">
+        Three ways to talk
+      </h2>
+      <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-muted">
+        On a call, across a table, or by voice message. Always in your own language.
+      </p>
+      <ul className="mt-6 grid gap-4 lg:grid-cols-3 lg:gap-6">
+        {WAYS.map((u) => (
+          <li key={u.title} className={cx(card, 'flex flex-col overflow-hidden')}>
+            {u.photo ? (
+              <Photo
+                name={u.photo}
+                alt={u.alt}
+                height960={640}
+                sizes="(min-width: 1024px) 304px, (min-width: 448px) 408px, 100vw"
+                className={cx('aspect-video border-b border-line lg:aspect-[3/2]', u.position)}
+              />
+            ) : (
+              <FaceToFacePreview />
+            )}
+            <div className="flex flex-1 flex-col gap-1.5 p-4 lg:p-5">
+              <h3 className="text-[15px] font-medium">{u.title}</h3>
+              <p className="text-sm leading-relaxed text-muted">{u.detail}</p>
+              {u.link && (
+                <a
+                  href={u.link.href}
+                  className="mt-auto inline-flex min-h-10 items-center gap-1 self-start text-sm font-medium text-accent-text hover:underline"
+                >
+                  {u.link.label}
+                  <ChevronRightIcon className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-[13px] text-subtle">Built for</span>
+        {BUILT_FOR.map((b) => (
+          <span
+            key={b}
+            className="rounded-full border border-line bg-surface/80 px-3 py-1 text-[13px] text-muted"
+          >
+            {b}
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Only what the server actually does; the privacy dashboard shows it per call. */
+const PRIVACY = [
+  [
+    'Your voice is not recorded',
+    'Speech is streamed to Azure for recognition and the translated voice. CYRKIL never saves the audio.',
+  ],
+  [
+    'Video goes phone to phone',
+    'The picture travels directly between the two browsers (WebRTC), not through our server.',
+  ],
+  [
+    'Words are deleted when the call ends',
+    'Only the last few sentences are kept in memory during the call, never written to disk or logs.',
+  ],
+  ['No account', 'Nothing to sign up for. Your settings stay in this browser.'],
+] as const;
+
+function PrivacySection() {
+  return (
+    <section
+      aria-labelledby="privacy-title"
+      className="mt-14 rounded-2xl border border-line bg-surface/80 p-5 lg:col-span-2 lg:mt-20 lg:p-8"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2
+            id="privacy-title"
+            className="flex items-center gap-2 text-xl font-semibold tracking-tight lg:text-2xl"
+          >
+            <ShieldIcon className="h-5 w-5 text-accent-text" />
+            Private by design
+          </h2>
+          <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-muted">
+            What happens to your voice, video and words.
+          </p>
+        </div>
+        <a
+          href="/?mode=privacy"
+          className="inline-flex min-h-10 items-center gap-1 text-sm font-medium text-accent-text hover:underline"
+        >
+          Open the privacy dashboard
+          <ChevronRightIcon className="h-3.5 w-3.5" />
+        </a>
+      </div>
+      <ul className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+        {PRIVACY.map(([title, detail]) => (
+          <li key={title} className="flex gap-3">
+            <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-ok-text" />
+            <span className="text-sm leading-relaxed">
+              <span className="block font-medium">{title}</span>
+              <span className="text-muted">{detail}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Last prompt on the page: back to the language choice at the top. */
+function FinalCta() {
+  function toSettings() {
+    const chosen = document.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
+    chosen?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    chosen?.focus({ preventScroll: true });
+  }
+  return (
+    <section
+      aria-labelledby="cta-title"
+      className="mt-14 flex flex-col items-start gap-4 lg:col-span-2 lg:mt-20 lg:flex-row lg:items-center lg:justify-between"
+    >
+      <div>
+        <h2 id="cta-title" className="text-xl font-semibold tracking-tight lg:text-2xl">
+          Ready when you are
+        </h2>
+        <p className="mt-1.5 text-[15px] text-muted">
+          Choose your language and share the link. It takes a few seconds.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" size="lg" onClick={toSettings}>
+          Start a call
+        </Button>
+        <a
+          href="/?mode=face"
+          className="inline-flex h-12 items-center rounded-xl border border-line-strong px-5 text-[15px] font-medium transition-colors hover:bg-raised"
+        >
+          Face to face
+        </a>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="mt-14 flex flex-col gap-5 border-t border-line pt-8 lg:col-span-2 lg:mt-20 lg:flex-row lg:items-start lg:justify-between">
+      <div className="flex flex-col gap-2">
+        <Wordmark />
+        <p className="text-[13px] text-subtle">Egyptian Arabic · English · French</p>
+      </div>
+      <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted">
+        <a className="inline-flex min-h-10 items-center hover:text-fg" href="/">
+          Video call
+        </a>
+        <a className="inline-flex min-h-10 items-center hover:text-fg" href="/?mode=face">
+          Face to face
+        </a>
+        <a className="inline-flex min-h-10 items-center hover:text-fg" href="/?mode=voice">
+          Voice message
+        </a>
+        <a className="inline-flex min-h-10 items-center hover:text-fg" href="/?mode=privacy">
+          Privacy dashboard
+        </a>
+      </nav>
+    </footer>
   );
 }
 
@@ -262,7 +638,7 @@ export function Lobby(props: {
   }
 
   return (
-    <main className="bg-app min-h-dvh">
+    <main className="bg-app photo-home min-h-dvh">
       <div className="pt-safe mx-auto w-full max-w-md px-5 lg:max-w-5xl lg:px-8">
         <header className="flex items-center justify-between gap-3 py-4">
           <Wordmark />
@@ -284,6 +660,7 @@ export function Lobby(props: {
         >
           {/* Introduction */}
           <section className="animate-fade-up pt-6 lg:pt-0">
+            {!props.invited && <FaceBubbles />}
             {props.invited ? (
               <Badge tone="ok" className="mb-4">
                 <span className="h-1.5 w-1.5 rounded-full bg-ok" aria-hidden="true" />
@@ -557,9 +934,16 @@ export function Lobby(props: {
           </section>
 
           {/* Everything secondary: left column on large screens */}
-          <div className="mt-10 flex flex-col gap-8 lg:col-start-1 lg:row-start-2 lg:mt-12">
-            {!props.invited && (
+          {!props.invited && (
+            <div className="mt-10 flex flex-col gap-8 lg:col-start-1 lg:row-start-2 lg:mt-12">
               <section aria-labelledby="how-title">
+                <Photo
+                  name="cyrkil-business-meeting"
+                  alt="Seen over someone's shoulder: a laptop showing a video call between two people."
+                  height960={540}
+                  sizes="(min-width: 1024px) 476px, (min-width: 448px) 408px, 100vw"
+                  className="mb-5 aspect-video rounded-xl border border-line"
+                />
                 <h2 id="how-title" className="mb-3 text-[13px] font-medium text-muted">
                   How it works
                 </h2>
@@ -577,14 +961,22 @@ export function Lobby(props: {
                   ))}
                 </ol>
               </section>
-            )}
 
-            {!props.invited && <ExampleConversation />}
+              <ExampleConversation />
 
-            {!props.invited && <JoinWithCode />}
+              <JoinWithCode />
+            </div>
+          )}
 
+          {!props.invited && <WaysToTalk />}
+          {!props.invited && <PrivacySection />}
+          {!props.invited && <FinalCta />}
+
+          <div className="mt-10 lg:col-span-2 lg:mt-14">
             <EmergencyNotice />
           </div>
+
+          <Footer />
         </div>
       </div>
     </main>
