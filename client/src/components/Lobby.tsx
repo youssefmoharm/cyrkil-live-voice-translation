@@ -180,6 +180,115 @@ function ModeTiles() {
   );
 }
 
+/**
+ * Faces that float above the headline, each tagged with the language that
+ * person speaks: a picture of the product's idea, not real participants.
+ */
+const BUBBLES = [
+  {
+    n: 1,
+    lang: 'AR',
+    left: '0%',
+    top: 22,
+    size: 'h-24 w-24 lg:h-30 lg:w-30',
+    dur: 9,
+    delay: 0,
+    speaking: true,
+  },
+  {
+    n: 2,
+    lang: 'EN',
+    left: '30%',
+    top: 0,
+    size: 'h-14 w-14 lg:h-17 lg:w-17',
+    dur: 11,
+    delay: -3,
+    speaking: false,
+  },
+  {
+    n: 3,
+    lang: 'FR',
+    left: '46%',
+    top: 66,
+    size: 'h-18 w-18 lg:h-22 lg:w-22',
+    dur: 10,
+    delay: -6,
+    speaking: false,
+  },
+  {
+    n: 4,
+    lang: 'AR',
+    left: '66%',
+    top: 6,
+    size: 'h-16 w-16 lg:h-20 lg:w-20',
+    dur: 12,
+    delay: -2,
+    speaking: false,
+  },
+  {
+    n: 5,
+    lang: 'EN',
+    left: '83%',
+    top: 80,
+    size: 'h-13 w-13 lg:h-15 lg:w-15',
+    dur: 8,
+    delay: -5,
+    speaking: false,
+  },
+  {
+    n: 6,
+    lang: 'FR',
+    left: '88%',
+    top: 0,
+    size: 'h-10 w-10 lg:h-12 lg:w-12',
+    dur: 13,
+    delay: -8,
+    speaking: false,
+  },
+] as const;
+
+function FaceBubbles() {
+  return (
+    <div aria-hidden="true" className="relative mb-6 h-36 lg:mb-8 lg:h-44">
+      {BUBBLES.map((b) => (
+        <div
+          key={b.n}
+          className="animate-drift absolute"
+          style={{
+            left: b.left,
+            top: b.top,
+            animationDuration: `${b.dur}s`,
+            animationDelay: `${b.delay}s`,
+          }}
+        >
+          <div
+            className={cx(
+              'rounded-full',
+              b.speaking ? 'listening-ring text-accent-text' : 'text-line-strong',
+            )}
+          >
+            <img
+              src={`/images/faces/face-${b.n}.webp`}
+              alt=""
+              width={192}
+              height={192}
+              decoding="async"
+              className={cx(
+                'block rounded-full border-2 object-cover shadow-lg shadow-black/40',
+                b.speaking ? 'border-accent-text' : 'border-white/25',
+                b.size,
+              )}
+            />
+          </div>
+          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border border-line-strong bg-canvas/90 px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted">
+            {b.lang}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Facts about the product that hold for every call. */
 const TRUST = ['Works in the browser', 'No account needed', 'Live captions for both'] as const;
 
@@ -382,6 +491,7 @@ export function Lobby(props: {
         >
           {/* Introduction */}
           <section className="animate-fade-up pt-6 lg:pt-0">
+            {!props.invited && <FaceBubbles />}
             {props.invited ? (
               <Badge tone="ok" className="mb-4">
                 <span className="h-1.5 w-1.5 rounded-full bg-ok" aria-hidden="true" />

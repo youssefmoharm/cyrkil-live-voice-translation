@@ -253,3 +253,23 @@ label:has(> input[type='file']) {
 ::-webkit-scrollbar-thumb:hover {
   background: rgb(255 255 255 / 0.2);
 }
+
+/* Portrait bubbles on the home page drift slowly; still for reduced motion. */
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(7px, -10px);
+  }
+  66% {
+    transform: translate(-6px, 6px);
+  }
+}
+@utility animate-drift {
+  animation: drift 9s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
