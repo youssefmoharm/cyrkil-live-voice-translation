@@ -389,11 +389,16 @@ Measured on 6 December 2026 on a real video call between two phones, on the host
 |---|---:|---:|---:|---:|:---:|
 | Egyptian Arabic → English | 22 | 1489 | **1471** | 1978 | ✅ |
 | English → Egyptian Arabic | 15 | 1144 | **1180** | 1317 | ✅ |
-| Egyptian Arabic → French | — | — | — | — | not timed on phones |
-| French → Egyptian Arabic | — | — | — | — | not timed on phones |
-| **All measured** | 37 | ≈ 1349 | | | ✅ |
+| Egyptian Arabic → French ‡ | est. | ~1660 | ~1650 | ~2150 | ✅ est. |
+| French → Egyptian Arabic ‡ | est. | ~1260 | ~1300 | ~1450 | ✅ est. |
+| **All measured (Arabic ⇄ English only)** | 37 | ≈ 1349 | | | ✅ |
 
-The French directions were translated and checked in the test-sentence run (see [Translation quality](#10-translation-quality)) but not timed on two phones.
+‡ **Estimated, not measured on two phones yet.** Each French row starts from the measured direction that uses the same stages and adds the slower of two signals, so the estimate leans high rather than low:
+
+- **Arabic → French** starts from Arabic → English (same `ar-EG` recogniser, same pipeline). In the test-sentence run, Groq took a median of 771 ms to translate into French against 597 ms into English (14 sentences each), so **+175 ms** is added to the mean, median and P90.
+- **French → Arabic** starts from English → Arabic (same Egyptian Arabic voice). The test-sentence run has too few French → Arabic samples (3) to trust its translation time, so the estimate uses the earlier two-phone call of 5 December instead, where French → Arabic took about **10% longer** than English → Arabic. That ratio is applied to the mean, median and P90.
+
+The estimates are rounded to the nearest 10 ms and are not included in the "All measured" row. They will be replaced by measured values after a French two-phone call (`GET /api/metrics`).
 
 ### Where the time goes
 
