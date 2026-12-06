@@ -13,7 +13,7 @@ interface ServerView {
   feedbackOnDisk: boolean;
 }
 
-import { LAST_ROOM_KEY } from '../keys.ts';
+import { LAST_ROOM_KEY, ORIGINAL_VOICE_KEY } from '../keys.ts';
 export { LAST_ROOM_KEY };
 
 type Status = 'never' | 'none' | 'deleted' | 'memory' | 'kept';
@@ -133,6 +133,7 @@ export function PrivacyDashboard() {
   function clearPhone() {
     localStorage.removeItem('cyrkil-settings');
     localStorage.removeItem(LAST_ROOM_KEY);
+    localStorage.removeItem(ORIGINAL_VOICE_KEY);
     saveGlossary([]);
     refreshLocal();
     setRoom(null);

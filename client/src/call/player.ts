@@ -1,6 +1,10 @@
 /**
- * Plays translated speech one clip at a time (never overlapping), and lowers
- * the remote person's original voice while a clip plays ("ducking").
+ * Plays translated speech one clip at a time (never overlapping), and keeps
+ * the remote person's original voice out of its way:
+ *  - while a translation plays, the original voice is fully silent, so the two
+ *    never overlap;
+ *  - between translations it stays quiet in the background (ORIGINAL_LOW), or
+ *    off entirely if the listener chose that.
  *
  * Mobile browsers only play audio after a user gesture, so `unlock()` must be
  * called from a tap (the Join button); the same <audio> element is reused.
@@ -79,12 +83,20 @@ function silentWav(): string {
   return `data:audio/wav;base64,${btoa(String.fromCharCode(...bytes))}`;
 }
 
+/** How loud the other person's own (untranslated) voice is between translations. */
+export type OriginalVoice = 'low' | 'off';
+
+// Background level of the original voice where the browser lets us set it.
+// Low enough that the translation is clearly the main voice.
+const ORIGINAL_LOW = 0.2;
+
 export class TranslationPlayer {
   private readonly audio = new Audio();
   private readonly queue: Clip[] = [];
   private current: Clip | null = null;
   private remote: HTMLMediaElement | null = null;
   private canSetVolume = true;
+  private original: OriginalVoice = 'low';
   private currentStartedAt = 0;
   private objectUrl: string | null = null;
   private watchdog: number | null = null;
@@ -117,6 +129,18 @@ export class TranslationPlayer {
       this.canSetVolume = el.volume === 0.5;
       el.volume = before;
     }
+    this.applyOriginal();
+  }
+
+  /** Re-applies the voice level, e.g. after a new remote track arrived. */
+  syncRemote(): void {
+    this.applyOriginal();
+  }
+
+  /** Low: quiet in the background, silent under translations. Off: always silent. */
+  setOriginalVoice(level: OriginalVoice): void {
+    this.original = level;
+    this.applyOriginal();
   }
 
   get isPlaying(): boolean {
@@ -157,7 +181,7 @@ export class TranslationPlayer {
       this.finish();
       return;
     }
-    this.duck(true);
+    this.applyOriginal();
     this.watchdog = window.setTimeout(() => this.skipCurrent(), CLIP_TIMEOUT_MS);
     this.onPlaying = () => clip.onStart?.();
     this.audio.addEventListener('playing', this.onPlaying, { once: true });
@@ -256,15 +280,25 @@ export class TranslationPlayer {
     if (this.queue.length > 0) {
       this.playNext();
     } else {
-      this.duck(false);
+      this.applyOriginal();
       this.onChange(false);
     }
   }
 
-  private duck(on: boolean): void {
+  /**
+   * Sets the remote voice for the current state. Silence is done twice over:
+   * the element is muted AND the received audio track is disabled (which
+   * renders silence). Element volume alone is ignored by iOS Safari and, for
+   * WebRTC streams, by some Android browsers, which let the original voice
+   * through at full level under the translation.
+   */
+  private applyOriginal(): void {
     const el = this.remote;
     if (!el) return;
-    if (this.canSetVolume) el.volume = on ? 0.15 : 1;
-    else el.muted = on;
+    const silent = this.current !== null || this.original === 'off';
+    const stream = el.srcObject instanceof MediaStream ? el.srcObject : null;
+    stream?.getAudioTracks().forEach((t) => (t.enabled = !silent));
+    el.muted = silent;
+    if (this.canSetVolume) el.volume = silent ? 0 : ORIGINAL_LOW;
   }
 }
