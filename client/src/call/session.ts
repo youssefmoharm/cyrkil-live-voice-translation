@@ -2,6 +2,7 @@ import {
   AGENT_QUICK_REPLIES,
   APPOINTMENT_WARNING,
   AUTOMATIC_TRANSLATION_NOTE,
+  CALL_CARD_TEXT,
   callModeOf,
   type FeedbackInput,
   type FeedbackIssue,
@@ -410,7 +411,11 @@ export class CallSession {
             ...this.state.summary,
             busy: false,
             text: msg.text ?? this.state.summary.text,
-            error: msg.error ?? null,
+            error: msg.reason
+              ? CALL_CARD_TEXT[this.me.language][
+                  msg.reason === 'empty' ? 'summaryEmpty' : 'summaryFailed'
+                ]
+              : (msg.error ?? null),
           },
         });
         return;

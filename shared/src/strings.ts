@@ -34,6 +34,16 @@ export const CALL_CARD_TEXT: Record<
     summaryBody: string;
     agree: string;
     no: string;
+    summaryWaiting: string;
+    summaryDeclined: string;
+    summaryOn: string;
+    summaryOnBody: string;
+    summarize: string;
+    summaryWriting: string;
+    summaryStop: string;
+    summaryHeading: string;
+    summaryEmpty: string;
+    summaryFailed: string;
   }
 > = {
   'ar-EG': {
@@ -45,6 +55,16 @@ export const CALL_CARD_TEXT: Record<
       'الطرف التاني عايز ملخص للمكالمة. لو وافقت، الكلام اللي هتقولوه من دلوقتي هيتحفظ في الذاكرة لحد ما المكالمة تخلص، وكل واحد فيكم هياخد ملخص بلغته. مفيش حاجة بتتحفظ بعد المكالمة.',
     agree: 'موافق',
     no: 'لأ',
+    summaryWaiting: 'مستنيين الطرف التاني يوافق على ملخص المكالمة…',
+    summaryDeclined: 'الطرف التاني رفض الملخص. ما اتحفظش أي حاجة.',
+    summaryOn: 'الملخص شغال.',
+    summaryOnBody: 'انتو الاتنين وافقتوا. دوس "لخّص" قبل ما تقفل المكالمة.',
+    summarize: 'لخّص',
+    summaryWriting: 'بيكتب…',
+    summaryStop: 'وقّف',
+    summaryHeading: 'ملخص المكالمة',
+    summaryEmpty: 'لسه محدش قال حاجة من ساعة ما وافقتوا.',
+    summaryFailed: 'ماقدرناش نعمل الملخص. جرب تاني.',
   },
   'en-US': {
     aiTranslation: 'AI translation',
@@ -55,6 +75,16 @@ export const CALL_CARD_TEXT: Record<
       'The other person would like a summary of this call. If you agree, what you both say from now on is kept in memory until the call ends, and each of you gets a summary in your own language. Nothing is saved after the call.',
     agree: 'Agree',
     no: 'No',
+    summaryWaiting: 'Waiting for the other person to agree to a call summary…',
+    summaryDeclined: 'The other person declined the summary. Nothing was kept.',
+    summaryOn: 'Summary on.',
+    summaryOnBody: 'Both agreed. Tap Summarize before you hang up.',
+    summarize: 'Summarize',
+    summaryWriting: 'Writing…',
+    summaryStop: 'Stop',
+    summaryHeading: 'Call summary',
+    summaryEmpty: 'Nothing was said since you both agreed.',
+    summaryFailed: 'The summary could not be made. Please try again.',
   },
   'fr-FR': {
     aiTranslation: 'Traduction par IA',
@@ -65,6 +95,16 @@ export const CALL_CARD_TEXT: Record<
       "L'autre personne souhaite un résumé de cet appel. Si vous acceptez, ce que vous dites tous les deux à partir de maintenant est gardé en mémoire jusqu'à la fin de l'appel, et chacun reçoit un résumé dans sa langue. Rien n'est conservé après l'appel.",
     agree: "J'accepte",
     no: 'Non',
+    summaryWaiting: "En attente de l'accord de l'autre personne pour le résumé…",
+    summaryDeclined: "L'autre personne a refusé le résumé. Rien n'a été gardé.",
+    summaryOn: 'Résumé activé.',
+    summaryOnBody: 'Vous avez tous les deux accepté. Appuyez sur Résumer avant de raccrocher.',
+    summarize: 'Résumer',
+    summaryWriting: 'Rédaction…',
+    summaryStop: 'Arrêter',
+    summaryHeading: "Résumé de l'appel",
+    summaryEmpty: "Rien n'a été dit depuis votre accord.",
+    summaryFailed: "Le résumé n'a pas pu être créé. Veuillez réessayer.",
   },
 };
 

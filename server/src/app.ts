@@ -428,7 +428,12 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
             const language = m.participant.language;
             void (async () => {
               if (lines.length === 0) {
-                m.conn?.send({ type: 'call-summary', text: null, error: 'Nothing was said yet.' });
+                m.conn?.send({
+                  type: 'call-summary',
+                  text: null,
+                  error: 'Nothing was said yet.',
+                  reason: 'empty',
+                });
                 return;
               }
               try {
@@ -445,6 +450,7 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
                   type: 'call-summary',
                   text: null,
                   error: 'The summary could not be made. Please try again.',
+                  reason: 'failed',
                 });
               }
             })();

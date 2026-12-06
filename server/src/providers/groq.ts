@@ -109,6 +109,8 @@ export class GroqTranslator implements Translator {
       throw new Error(`Groq summary failed with HTTP ${res.status}`);
     }
     const body = ChatResponse.parse(await res.json());
-    return (body.choices[0]?.message.content ?? '').trim();
+    const text = (body.choices[0]?.message.content ?? '').trim();
+    if (!text) throw new Error('Groq summary was empty');
+    return text;
   }
 }

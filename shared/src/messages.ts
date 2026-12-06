@@ -202,6 +202,6 @@ export type ServerMessage =
   // Where the consented summary stands, from this person's point of view.
   | { type: 'summary-state'; state: SummaryState }
   // The call summary, written in this person's language.
-  | { type: 'call-summary'; text: string | null; error?: string }
+  | { type: 'call-summary'; text: string | null; error?: string; reason?: 'empty' | 'failed' }
   | { type: 'pong'; clientTime: number; serverTime: number }
   | { type: 'error'; message: string };
