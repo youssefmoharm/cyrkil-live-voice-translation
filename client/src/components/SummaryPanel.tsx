@@ -12,13 +12,11 @@ export function SummaryPanel({ s, session }: { s: CallState; session: CallSessio
   const { state, busy, text, error } = s.summary;
   const t = CALL_CARD_TEXT[session.language];
   return (
-    <>
+    <div dir={session.language === 'ar-EG' ? 'rtl' : 'ltr'} lang={session.language}>
       {state === 'asked-by-peer' && (
         <section
           aria-labelledby="summary-ask"
           className="animate-fade-up mb-3 flex flex-col gap-3 rounded-2xl border border-accent/40 bg-accent/10 p-4"
-          dir={session.language === 'ar-EG' ? 'rtl' : 'ltr'}
-          lang={session.language}
         >
           <p
             id="summary-ask"
@@ -44,24 +42,19 @@ export function SummaryPanel({ s, session }: { s: CallState; session: CallSessio
       )}
       {state === 'asked-by-me' && (
         <Callout icon={FileTextIcon} className="mb-3" role="status">
-          <span className="text-[13px] text-muted">
-            Waiting for the other person to agree to a call summary…
-          </span>
+          <span className="text-[13px] text-muted">{t.summaryWaiting}</span>
         </Callout>
       )}
       {state === 'declined' && (
         <Callout icon={FileTextIcon} className="mb-3" role="status">
-          <span className="text-[13px] text-muted">
-            The other person declined the summary. Nothing was kept.
-          </span>
+          <span className="text-[13px] text-muted">{t.summaryDeclined}</span>
         </Callout>
       )}
       {state === 'on' && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-ok/25 bg-ok/[0.07] p-2.5 pl-3 text-[13px]">
           <FileTextIcon className="h-4 w-4 shrink-0 text-ok-text" />
           <span className="min-w-0 flex-1 text-fg/90">
-            <span className="font-medium text-ok-text">Summary on.</span> Both agreed. Sentences are
-            kept in memory until the call ends.
+            <span className="font-medium text-ok-text">{t.summaryOn}</span> {t.summaryOnBody}
           </span>
           <span className="flex gap-1.5">
             <Button
@@ -73,10 +66,10 @@ export function SummaryPanel({ s, session }: { s: CallState; session: CallSessio
               {busy ? (
                 <>
                   <Spinner className="h-3.5 w-3.5" />
-                  Writing…
+                  {t.summaryWriting}
                 </>
               ) : (
-                'Summarize'
+                t.summarize
               )}
             </Button>
             <Button
@@ -85,7 +78,7 @@ export function SummaryPanel({ s, session }: { s: CallState; session: CallSessio
               onClick={() => session.summaryConsent(false)}
               aria-label="Stop the summary and forget the kept sentences"
             >
-              Stop
+              {t.summaryStop}
             </Button>
           </span>
         </div>
@@ -99,13 +92,13 @@ export function SummaryPanel({ s, session }: { s: CallState; session: CallSessio
         <section className="animate-fade-up mb-3 rounded-xl border border-line bg-surface p-3.5">
           <h2 className="mb-1.5 flex items-center gap-2 text-[13px] font-medium text-muted">
             <FileTextIcon className="h-4 w-4" />
-            Call summary
+            {t.summaryHeading}
           </h2>
           <p className="text-sm leading-relaxed whitespace-pre-line" dir="auto">
             {text}
           </p>
         </section>
       )}
-    </>
+    </div>
   );
 }

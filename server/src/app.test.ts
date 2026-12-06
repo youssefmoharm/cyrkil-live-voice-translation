@@ -752,6 +752,19 @@ test('summary: nothing kept without consent; with both, each gets one in their l
   expect(forA).not.toContain('قبل الموافقة'); // said before consent: never kept
 });
 
+test('summary: asking before anything was said tells both why', async () => {
+  const { a, b } = await startCustomRoom({});
+  a.send({ type: 'summary-consent', accepted: true });
+  await a.next('summary-state');
+  await b.next('summary-state');
+  b.send({ type: 'summary-consent', accepted: true });
+  await a.next('summary-state');
+  await b.next('summary-state');
+  a.send({ type: 'summary-make' });
+  expect(await a.next('call-summary')).toMatchObject({ text: null, reason: 'empty' });
+  expect(await b.next('call-summary')).toMatchObject({ text: null, reason: 'empty' });
+});
+
 test('summary: a "no" tells the asker and keeps nothing', async () => {
   const { a, b } = await startCustomRoom({});
   a.send({ type: 'summary-consent', accepted: true });

@@ -1,7 +1,14 @@
 import { httpFetch } from './http.ts';
 import { z } from 'zod';
-import { buildSystemPrompt, buildUserMessage, RESPONSE_SCHEMA } from './prompt.ts';
-import type { TranslationRequest, TranslationResult, Translator } from './types.ts';
+import type { Language } from '@cyrkil/shared';
+import {
+  buildSummaryPrompt,
+  buildSummaryTranscript,
+  buildSystemPrompt,
+  buildUserMessage,
+  RESPONSE_SCHEMA,
+} from './prompt.ts';
+import type { SummaryLine, TranslationRequest, TranslationResult, Translator } from './types.ts';
 
 const ResponseSchema = z.object({
   translation: z.string(),
@@ -60,5 +67,28 @@ export class GeminiTranslator implements Translator {
       names: parsed.names,
       sensitive: parsed.sensitive,
     };
+  }
+
+  /** Post-call summary (plain text): the fallback when Groq is rate-limited or absent. */
+  async summarize(lines: SummaryLine[], language: Language, signal?: AbortSignal): Promise<string> {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent`;
+    const res = await httpFetch(url, {
+      method: 'POST',
+      signal,
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': this.apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: buildSummaryPrompt(language) }] },
+        contents: [{ role: 'user', parts: [{ text: buildSummaryTranscript(lines) }] }],
+        generationConfig: {
+          temperature: 0.2,
+          ...(this.thinkingLevel ? { thinkingConfig: { thinkingLevel: this.thinkingLevel } } : {}),
+        },
+      }),
+    });
+    if (!res.ok) throw new Error(`Gemini summary failed with HTTP ${res.status}`);
+    const body = GenerateContentResponse.parse(await res.json());
+    const text = body.candidates?.[0]?.content?.parts.map((p) => p.text ?? '').join('') ?? '';
+    if (!text.trim()) throw new Error('Gemini summary was empty');
+    return text.trim();
   }
 }
