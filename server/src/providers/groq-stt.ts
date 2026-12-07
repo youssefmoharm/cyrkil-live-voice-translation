@@ -5,7 +5,14 @@ import { FormData } from 'undici';
 import { httpFetch } from './http.ts';
 import type { Transcriber } from './types.ts';
 
-const WHISPER_LANG: Record<Language, string> = { 'ar-EG': 'ar', 'en-US': 'en', 'fr-FR': 'fr' };
+const WHISPER_LANG: Record<Language, string> = {
+  'ar-EG': 'ar',
+  'ar-SA': 'ar',
+  'ar-JO': 'ar',
+  'ar-MA': 'ar',
+  'en-US': 'en',
+  'fr-FR': 'fr',
+};
 
 // File extension Whisper should see for each upload type (it sniffs by name too).
 export function extensionFor(mime: string): string {

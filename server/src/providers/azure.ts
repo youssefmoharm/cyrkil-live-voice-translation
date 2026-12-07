@@ -6,6 +6,9 @@ import type { SpeechSynthesizer } from './types.ts';
 // voice that matches the person talking to them.
 export const VOICES: Record<Language, Record<Gender, string>> = {
   'ar-EG': { male: 'ar-EG-ShakirNeural', female: 'ar-EG-SalmaNeural' },
+  'ar-SA': { male: 'ar-SA-HamedNeural', female: 'ar-SA-ZariyahNeural' },
+  'ar-JO': { male: 'ar-JO-TaimNeural', female: 'ar-JO-SanaNeural' },
+  'ar-MA': { male: 'ar-MA-JamalNeural', female: 'ar-MA-MounaNeural' },
   'en-US': { male: 'en-US-AndrewNeural', female: 'en-US-AvaNeural' },
   'fr-FR': { male: 'fr-FR-HenriNeural', female: 'fr-FR-DeniseNeural' },
 };

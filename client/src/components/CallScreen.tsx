@@ -1,4 +1,4 @@
-import { CALL_CARD_TEXT, LANGUAGE_LABELS } from '@cyrkil/shared';
+import { CALL_CARD_TEXT, isArabic, LANGUAGE_LABELS } from '@cyrkil/shared';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CallSession, CallState } from '../call/session.ts';
 import { Captions } from './Captions.tsx';
@@ -504,7 +504,7 @@ export function CallScreen({ session }: { session: CallSession }) {
             <section
               aria-labelledby="consent-title"
               className="animate-fade-up mb-3 flex flex-col gap-4 rounded-2xl border border-accent/40 bg-accent/10 p-5"
-              dir={session.language === 'ar-EG' ? 'rtl' : 'ltr'}
+              dir={isArabic(session.language) ? 'rtl' : 'ltr'}
               lang={session.language}
             >
               <p

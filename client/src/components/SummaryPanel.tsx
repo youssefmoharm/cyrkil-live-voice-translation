@@ -1,4 +1,4 @@
-import { CALL_CARD_TEXT } from '@cyrkil/shared';
+import { CALL_CARD_TEXT, isArabic } from '@cyrkil/shared';
 import type { CallSession, CallState } from '../call/session.ts';
 import { FileTextIcon } from './icons.tsx';
 import { Button, Callout, Spinner } from './ui.tsx';
@@ -12,7 +12,7 @@ export function SummaryPanel({ s, session }: { s: CallState; session: CallSessio
   const { state, busy, text, error } = s.summary;
   const t = CALL_CARD_TEXT[session.language];
   return (
-    <div dir={session.language === 'ar-EG' ? 'rtl' : 'ltr'} lang={session.language}>
+    <div dir={isArabic(session.language) ? 'rtl' : 'ltr'} lang={session.language}>
       {state === 'asked-by-peer' && (
         <section
           aria-labelledby="summary-ask"

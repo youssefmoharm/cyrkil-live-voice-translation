@@ -59,3 +59,23 @@ test('summary prompt asks for exact numbers in the reader language', () => {
     ]),
   ).toBe('French speaker: À jeudi  (translated: نتقابل الخميس)');
 });
+
+test('each Arabic dialect gets its own style, both as target and as source', () => {
+  const toGulf = buildSystemPrompt({ ...base, source: 'en-US', target: 'ar-SA', text: 'Hi' });
+  expect(toGulf).toContain('Gulf Arabic');
+  expect(toGulf).toContain('الحين');
+  expect(toGulf).not.toContain('Egyptian Arabic style examples');
+
+  const toLevant = buildSystemPrompt({ ...base, source: 'fr-FR', target: 'ar-JO', text: 'Salut' });
+  expect(toLevant).toContain('Levantine Arabic');
+  expect(toLevant).toContain('بدي');
+
+  const fromMorocco = buildSystemPrompt({ ...base, source: 'ar-MA', target: 'fr-FR' });
+  expect(fromMorocco).toContain('Moroccan Arabic');
+  expect(fromMorocco).toContain('Darija');
+  expect(fromMorocco).toContain('"vous"');
+
+  // Egyptian keeps its existing prompt and gets no dialect hint.
+  const egypt = buildSystemPrompt(base);
+  expect(egypt).not.toContain('The speaker talks');
+});

@@ -1,4 +1,4 @@
-import type { Language, Tone } from '@cyrkil/shared';
+import { isArabic, type Language, type Tone } from '@cyrkil/shared';
 
 // Deterministic tone detection: no extra model call, so it adds no delay.
 // It looks at the speaker's words (and the translation's punctuation) and
@@ -29,12 +29,11 @@ export function detectTone(original: string, translation: string, source: Langua
     return 'surprise';
   if (endsWith(original, '?؟') || endsWith(translation, '?؟')) return 'question';
   const o = original.trim();
-  const looksLikeQuestion =
-    source === 'ar-EG'
-      ? QUESTION_AR.test(o.split(/\s+/).slice(0, 3).join(' ')) && !endsWith(o, '.!')
-      : source === 'fr-FR'
-        ? QUESTION_FR.test(o)
-        : QUESTION_EN.test(o);
+  const looksLikeQuestion = isArabic(source)
+    ? QUESTION_AR.test(o.split(/\s+/).slice(0, 3).join(' ')) && !endsWith(o, '.!')
+    : source === 'fr-FR'
+      ? QUESTION_FR.test(o)
+      : QUESTION_EN.test(o);
   return looksLikeQuestion ? 'question' : 'neutral';
 }
 
@@ -43,5 +42,5 @@ export function punctuateForTone(translation: string, tone: Tone, target: Langua
   if (tone !== 'question') return translation;
   const t = translation.trim();
   if (endsWith(t, '?؟')) return t;
-  return `${t.replace(/[.!…]+$/u, '')}${target === 'ar-EG' ? '؟' : '?'}`;
+  return `${t.replace(/[.!…]+$/u, '')}${isArabic(target) ? '؟' : '?'}`;
 }

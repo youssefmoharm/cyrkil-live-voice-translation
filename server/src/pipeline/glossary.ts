@@ -1,4 +1,4 @@
-import type { GlossaryEntry, Language } from '@cyrkil/shared';
+import { type GlossaryEntry, isArabic, type Language } from '@cyrkil/shared';
 
 /** Lower case, no spaces or punctuation, no Arabic diacritics or tatweel. */
 export const squashTerm = (s: string) =>
@@ -46,7 +46,7 @@ export function glossaryMisses(
 ): GlossaryEntry[] {
   const hay = squashTerm(translation);
   return entries.filter((e) => {
-    const expected = e.translation || (LATIN.test(e.term) && target !== 'ar-EG' ? e.term : '');
+    const expected = e.translation || (LATIN.test(e.term) && !isArabic(target) ? e.term : '');
     return expected !== '' && !hay.includes(squashTerm(expected));
   });
 }
