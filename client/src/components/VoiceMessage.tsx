@@ -185,7 +185,7 @@ export function VoiceMessage() {
 
         {!ok && (
           <Callout tone="warn" role="alert">
-            One side must be Egyptian Arabic and the other English or French.
+            One side must be Arabic (any dialect) and the other English or French.
           </Callout>
         )}
 

@@ -1,6 +1,7 @@
 import {
   FACE_TO_FACE_DISCLOSURE,
   AUTOMATIC_TRANSLATION_NOTE,
+  isArabic,
   isSupportedDirection,
   LANGUAGE_LABELS,
   LANGUAGE_NATIVE_LABELS,
@@ -469,7 +470,7 @@ export function FaceToFace() {
           />
           {!pairOk && (
             <Callout tone="warn" role="alert">
-              One person must speak Egyptian Arabic and the other English or French.
+              One person must speak Arabic (any dialect) and the other English or French.
             </Callout>
           )}
           <EmergencyNotice />
@@ -509,7 +510,7 @@ export function FaceToFace() {
               </p>
               <p
                 className="text-lg leading-snug"
-                dir={people[side].language === 'ar-EG' ? 'rtl' : 'ltr'}
+                dir={isArabic(people[side].language) ? 'rtl' : 'ltr'}
                 lang={people[side].language}
               >
                 {FACE_TO_FACE_DISCLOSURE[people[side].language]}

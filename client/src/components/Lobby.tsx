@@ -1,6 +1,7 @@
 import {
   type AccessMode,
   type CallMode,
+  isArabic,
   isSupportedDirection,
   LANGUAGE_LABELS,
   LANGUAGE_NATIVE_LABELS,
@@ -573,7 +574,9 @@ function Footer() {
     <footer className="mt-14 flex flex-col gap-5 border-t border-line pt-8 lg:col-span-2 lg:mt-20 lg:flex-row lg:items-start lg:justify-between">
       <div className="flex flex-col gap-2">
         <Wordmark />
-        <p className="text-[13px] text-subtle">Egyptian Arabic · English · French</p>
+        <p className="text-[13px] text-subtle">
+          Arabic (Egyptian, Gulf, Levantine, Moroccan) · English · French
+        </p>
       </div>
       <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted">
         <a className="inline-flex min-h-10 items-center hover:text-fg" href="/">
@@ -594,14 +597,14 @@ function Footer() {
 }
 
 const STEPS = [
-  ['Choose your language', 'Egyptian Arabic, English or French.'],
+  ['Choose your language', 'Arabic (Egyptian, Gulf, Levantine or Moroccan), English or French.'],
   ['Share the link', 'The other person opens it on their phone and picks their own language.'],
   ['Just talk', 'Each of you hears the other in your own language, with live captions.'],
 ] as const;
 
 /** The language an invited person gets by default, given the host's. */
 function partnerOf(host: Language): Language {
-  return host === 'ar-EG' ? 'en-US' : 'ar-EG';
+  return isArabic(host) ? 'en-US' : 'ar-EG';
 }
 
 export function Lobby(props: {
@@ -698,7 +701,7 @@ export function Lobby(props: {
             ) : (
               <Badge tone="neutral" className="mb-4">
                 <LanguagesIcon className="h-3.5 w-3.5" />
-                Egyptian Arabic · English · French
+                Arabic (Egyptian, Gulf, Levantine, Moroccan) · English · French
               </Badge>
             )}
             <h1 className="text-[28px] leading-[1.15] font-semibold tracking-tight text-balance lg:text-5xl lg:leading-[1.08]">

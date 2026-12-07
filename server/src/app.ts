@@ -6,6 +6,7 @@ import {
   ClientMessageSchema,
   FeedbackSchema,
   isSupportedDirection,
+  LanguageSchema,
   type ServerMessage,
 } from '@cyrkil/shared';
 import { fastify, type FastifyServerOptions } from 'fastify';
@@ -212,7 +213,7 @@ export async function buildApp(options: FastifyServerOptions = {}, deps: AppDeps
     const t0 = Date.now();
     let transcript: string;
     try {
-      const lang = z.enum(['ar-EG', 'en-US', 'fr-FR']).parse(q.data.source);
+      const lang = LanguageSchema.parse(q.data.source);
       transcript = await transcriber.transcribe(audio, mime, lang, AbortSignal.timeout(30_000));
     } catch (err) {
       app.log.error({ error: String(err) }, 'voice message transcription failed');

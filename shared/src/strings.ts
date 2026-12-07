@@ -1,15 +1,24 @@
 import type { Language } from './languages.ts';
 
-// Short fixed texts, written once per language. Arabic is Egyptian, not MSA.
+// Short fixed texts, written once per language. ar-EG is Egyptian, not MSA.
+// The Gulf, Levantine and Moroccan entries share one plain, widely understood
+// Arabic text (they differ only in speech and voices), set with `ar()`.
+
+/** The same Arabic text for the Gulf, Levantine and Moroccan dialects. */
+function ar<T>(text: T): { 'ar-SA': T; 'ar-JO': T; 'ar-MA': T } {
+  return { 'ar-SA': text, 'ar-JO': text, 'ar-MA': text };
+}
 
 export const PLEASE_REPEAT: Record<Language, string> = {
   'ar-EG': 'معلش، ممكن تعيد تاني؟ ما سمعتش كويس.',
+  ...ar('عفوًا، ممكن تعيد مرة ثانية؟ ما سمعت كويس.'),
   'en-US': "Sorry, I didn't catch that. Could you please repeat?",
   'fr-FR': "Désolé, je n'ai pas bien compris. Pouvez-vous répéter ?",
 };
 
 export const AI_DISCLOSURE: Record<Language, string> = {
   'ar-EG': 'المكالمة دي بيترجمها ذكاء اصطناعي. لو مش موافق، تقدر ترفض وتقفل المكالمة.',
+  ...ar('هذه المكالمة يترجمها ذكاء اصطناعي. إذا لم توافق، يمكنك الرفض وإنهاء المكالمة.'),
   'en-US': 'This call is translated by AI. If you do not agree, you can refuse and leave the call.',
   'fr-FR':
     "Cet appel est traduit par une intelligence artificielle. Si vous n'êtes pas d'accord, vous pouvez refuser et quitter l'appel.",
@@ -18,6 +27,7 @@ export const AI_DISCLOSURE: Record<Language, string> = {
 /** Face to face: one phone on the table, so there is no call to leave. */
 export const FACE_TO_FACE_DISCLOSURE: Record<Language, string> = {
   'ar-EG': 'المحادثة دي بيترجمها ذكاء اصطناعي. لو مش موافق، دوس على ✕ عشان نوقف.',
+  ...ar('هذه المحادثة يترجمها ذكاء اصطناعي. إذا لم توافق، اضغط على ✕ للإيقاف.'),
   'en-US': 'This conversation is translated by AI. If you do not agree, tap ✕ to stop.',
   'fr-FR':
     "Cette conversation est traduite par une intelligence artificielle. Si vous n'êtes pas d'accord, appuyez sur ✕ pour arrêter.",
@@ -66,6 +76,26 @@ export const CALL_CARD_TEXT: Record<
     summaryEmpty: 'لسه محدش قال حاجة من ساعة ما وافقتوا.',
     summaryFailed: 'ماقدرناش نعمل الملخص. جرب تاني.',
   },
+  ...ar({
+    aiTranslation: 'ترجمة بالذكاء الاصطناعي',
+    accept: 'موافق',
+    refuse: 'رفض',
+    summaryTitle: 'طلب ملخص للمكالمة',
+    summaryBody:
+      'الطرف الآخر يريد ملخصًا للمكالمة. إذا وافقت، يُحفظ ما تقولانه من الآن في الذاكرة حتى نهاية المكالمة، ويحصل كل منكما على ملخص بلغته. لا يُحفظ أي شيء بعد المكالمة.',
+    agree: 'موافق',
+    no: 'لا',
+    summaryWaiting: 'بانتظار موافقة الطرف الآخر على ملخص المكالمة…',
+    summaryDeclined: 'رفض الطرف الآخر الملخص. لم يُحفظ أي شيء.',
+    summaryOn: 'الملخص يعمل.',
+    summaryOnBody: 'وافق الطرفان. اضغط "لخّص" قبل إنهاء المكالمة.',
+    summarize: 'لخّص',
+    summaryWriting: 'جارٍ الكتابة…',
+    summaryStop: 'إيقاف',
+    summaryHeading: 'ملخص المكالمة',
+    summaryEmpty: 'لم يُقل شيء منذ موافقتكما.',
+    summaryFailed: 'تعذّر إعداد الملخص. حاول مرة أخرى.',
+  }),
   'en-US': {
     aiTranslation: 'AI translation',
     accept: 'OK',
@@ -110,6 +140,7 @@ export const CALL_CARD_TEXT: Record<
 
 export const AUTOMATIC_TRANSLATION_NOTE: Record<Language, string> = {
   'ar-EG': 'تنبيه: الترجمة دي أوتوماتيك ومش بديل عن مترجم متخصص.',
+  ...ar('تنبيه: هذه ترجمة آلية ولا تغني عن مترجم متخصص.'),
   'en-US':
     'Note: this is an automatic translation and does not replace a professional interpreter.',
   'fr-FR':
@@ -122,6 +153,7 @@ export const NOT_FOR_EMERGENCIES =
 /** Spoken before a held translation in audio-only mode (the listener cannot see the warning). */
 export const HELD_SPOKEN_WARNING: Record<Language, string> = {
   'ar-EG': 'خلي بالك، الترجمة الجاية ممكن يكون فيها غلط في رقم أو اسم.',
+  ...ar('انتبه، الترجمة التالية قد يكون فيها خطأ في رقم أو اسم.'),
   'en-US': 'Careful: the next translation may have a wrong number or name.',
   'fr-FR': 'Attention : la traduction suivante peut contenir un nombre ou un nom erroné.',
 };
@@ -130,6 +162,9 @@ export const HELD_SPOKEN_WARNING: Record<Language, string> = {
 export const APPOINTMENT_WARNING: Record<Language, string> = {
   'ar-EG':
     'ده موعد طبي أو إداري. الترجمة أوتوماتيك وممكن تغلط: اتأكد من كل رقم وكل جرعة وكل تاريخ، ولو محتاج اطلب مترجم بشري.',
+  ...ar(
+    'هذا موعد طبي أو إداري. الترجمة آلية وقد تخطئ: تأكد من كل رقم وكل جرعة وكل تاريخ، واطلب مترجمًا بشريًا إذا احتجت.',
+  ),
   'en-US':
     'This is a medical or administrative appointment. The translation is automatic and can make mistakes: check every number, dose and date, and ask for a human interpreter if you need one.',
   'fr-FR':
@@ -162,4 +197,12 @@ export const AGENT_QUICK_REPLIES: Record<Language, string[]> = {
     'هحول حضرتك لزميلي.',
     'في أي حاجة تانية أقدر أساعد فيها؟',
   ],
+  ...ar([
+    'أهلًا بك، كيف أقدر أساعدك؟',
+    'ممكن رقم الطلب من فضلك؟',
+    'لحظة من فضلك، أتحقق لك.',
+    'شكرًا على صبرك.',
+    'سأحوّلك إلى زميلي.',
+    'هل هناك أي شيء آخر أقدر أساعدك فيه؟',
+  ]),
 };
